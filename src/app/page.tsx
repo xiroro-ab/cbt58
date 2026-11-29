@@ -2290,7 +2290,7 @@ export default function Home() {
                       <strong>Dilarang keras berpindah tab, membuka jendela lain, keluar aplikasi, atau split-screen.</strong> Setiap kehilangan fokus akan dicatat sebagai pelanggaran dan dilaporkan realtime ke pengawas.
                     </li>
                     <li>
-                      <strong>Dilarang menekan tombol Kembali (Back) HP.</strong> Sistem secara otomatis mengunci tombol navigasi. Menekan tombol Back akan dihitung sebagai pelanggaran.
+                      <strong>Tombol navigasi Kembali (Back) dinonaktifkan otomatis.</strong> Sistem mengunci navigasi sehingga siswa tidak dapat keluar ujian melalui tombol Back.
                     </li>
                     <li>
                       Batas maksimal pelanggaran sistem adalah <strong>{briefingData.subject.violationLimit || 3} kali</strong>. Jika melampaui, lembar ujian akan <strong>terkunci otomatis (diskualifikasi)</strong> dan hanya dapat dibuka oleh Guru Pengawas di ruangan.

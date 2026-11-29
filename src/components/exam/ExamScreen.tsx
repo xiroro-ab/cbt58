@@ -1269,12 +1269,19 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
         }
       } catch {}
 
-      // 2. Cegah keluar dan catat pelanggaran jika ujian belum selesai
+      // 2. Cegah keluar jika ujian belum selesai
       if (!isCompletedRef.current) {
-        isFocusRef.current = false;
-        setIsFocus(false);
-
-        handleViolation('Menekan tombol navigasi Kembali (Back) pada perangkat HP.');
+        // Di Android: Menekan tombol Back atau gestur geser samping HP hanya dinonaktifkan (TIDAK BISA KELUAR),
+        // TETAPI TIDAK DIBERI PELANGGARAN agar sentuhan tidak sengaja saat scroll/memegang HP tidak mengunci ujian siswa.
+        // Di Web PC / Laptop: Tetap kenakan pelanggaran jika mencoba memundurkan riwayat peramban.
+        if (!isAndroidDevice()) {
+          isFocusRef.current = false;
+          setIsFocus(false);
+          handleViolation('Menekan tombol navigasi Kembali (Back) pada peramban web.');
+        } else {
+          isFocusRef.current = true;
+          setIsFocus(true);
+        }
 
         // Minta kembali mode fullscreen jika sempat lepas
         requestFullscreenMode();

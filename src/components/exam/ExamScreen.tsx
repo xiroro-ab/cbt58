@@ -1122,15 +1122,24 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
       }
     };
 
-    // B. Visibility Change (Ganti tab / minimize browser)
+    // B. Visibility Change (Ganti tab / minimize browser / layar kunci tidur)
     const handleVisibilityChange = () => {
       if (document.hidden) {
         isFocusRef.current = false;
         setIsFocus(false);
-        handleViolation('Berpindah tab atau menyembunyikan browser.');
+        // Di Android: Kunci layar tidur (sleep 1 menit) atau tombol power terkunci tidak sengaja
+        // disenyapkan agar tidak memicu sanksi pelanggaran palsu pada siswa.
+        // Di Web PC / Laptop: Tetap dihitung sebagai pelanggaran (layar terkunci / minimize browser).
+        if (!isAndroidDevice()) {
+          handleViolation('Berpindah tab atau menyembunyikan browser.');
+        }
       } else {
         isFocusRef.current = true;
         setIsFocus(true);
+        // Beri masa tenggang 3 detik saat layar HP dibuka kembali agar tidak ada event transien yang memicu pelanggaran palsu
+        if (isAndroidDevice()) {
+          violationGraceUntilRef.current = Date.now() + 3000;
+        }
         sendDirectHeartbeat(true);
       }
     };
@@ -1139,16 +1148,23 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     const handleBlur = () => {
       isFocusRef.current = false;
       setIsFocus(false);
-      // Jika dokumen sudah hidden, event visibilitychange sudah mencatatnya
+      // Jika dokumen sudah hidden, event visibilitychange sudah menanganinya
       if (document.hidden) return;
       if (!isCompletedRef.current && !isLockedRef.current) {
-        handleViolation('Layar ujian kehilangan fokus (Split Screen / Google Assistant / Notifikasi).');
+        // Di Android: Kehilangan fokus transien karena kunci layar / notifikasi sistem diabaikan secara senyap
+        // Di Web PC / Laptop: Tetap kenakan sanksi pelanggaran kehilangan fokus layar
+        if (!isAndroidDevice()) {
+          handleViolation('Layar ujian kehilangan fokus (Split Screen / Google Assistant / Notifikasi).');
+        }
       }
     };
 
     const handleFocus = () => {
       isFocusRef.current = true;
       setIsFocus(true);
+      if (isAndroidDevice()) {
+        violationGraceUntilRef.current = Date.now() + 3000;
+      }
       sendDirectHeartbeat(true);
     };
 

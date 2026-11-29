@@ -1508,6 +1508,25 @@ export default function Home() {
       // Bersihkan perintah pengawas usang di server sebelum mulai ujian
       clearProctorCommand(briefingData.subject.id, studentName, selectedStudentClass).catch(() => {});
     }
+
+    // Picu fullscreen secara langsung dari user gesture klik sebelum beralih ke layar ujian
+    if (typeof window !== 'undefined') {
+      try {
+        const exambro = (window as any).AndroidExambro || (window as any).Android;
+        if (exambro?.requestFullscreen) {
+          try { exambro.requestFullscreen(); } catch {}
+        } else if (exambro?.enterFullscreen) {
+          try { exambro.enterFullscreen(); } catch {}
+        }
+        const el = document.documentElement as any;
+        if (el?.requestFullscreen) {
+          el.requestFullscreen().catch(() => {});
+        } else if (el?.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        }
+      } catch {}
+    }
+
     setShowBriefModal(false);
     setViewMode('student_exam');
   };

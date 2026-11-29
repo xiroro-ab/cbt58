@@ -50,6 +50,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { Footer } from '@/components/layout/Footer';
+import { isAndroidOrExambroApp } from '@/lib/deviceDetection';
 
 interface ExamScreenProps {
   subject: Subject;
@@ -196,7 +197,12 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
   const [isExamCompleted, setIsExamCompleted] = useState(false);
   const [completedResult, setCompletedResult] = useState<any>(null);
   const [isFocus, setIsFocus] = useState(true);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    // Jika di Android App / Exambro / Standalone mode, langsung tandai fullscreen aktif di tingkat native
+    if (isAndroidOrExambroApp()) return true;
+    return Boolean(document.fullscreenElement || (document as any).webkitFullscreenElement);
+  });
   const [showFullscreenPrompt, setShowFullscreenPrompt] = useState(false);
   const [unlockedNotice, setUnlockedNotice] = useState(false);
   const [showMobilePalette, setShowMobilePalette] = useState(false);
@@ -341,24 +347,75 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
   // REQUEST FULLSCREEN HELPER
   const requestFullscreenMode = useCallback(() => {
     try {
+      // 1. Panggil interface native Android Exambro jika tersedia
+      if (typeof window !== 'undefined') {
+        const exambro = (window as any).AndroidExambro || (window as any).Android;
+        if (exambro?.requestFullscreen) {
+          try { exambro.requestFullscreen(); } catch {}
+        } else if (exambro?.enterFullscreen) {
+          try { exambro.enterFullscreen(); } catch {}
+        }
+      }
+
+      // 2. Jika di aplikasi Android / Exambro / Standalone, layar sudah native fullscreen
+      if (isAndroidOrExambroApp()) {
+        setIsFullscreen(true);
+        setShowFullscreenPrompt(false);
+        return;
+      }
+
+      // 3. Browser biasa (PC, Laptop, Tablet, Browser HP): gunakan HTML5 Fullscreen API
       const el = document.documentElement as any;
       if (el.requestFullscreen) {
-        el.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => setShowFullscreenPrompt(true));
+        el.requestFullscreen()
+          .then(() => {
+            setIsFullscreen(true);
+            setShowFullscreenPrompt(false);
+          })
+          .catch((err: any) => {
+            console.warn('HTML5 requestFullscreen gagal/ditolak browser:', err);
+            if (isAndroidOrExambroApp()) {
+              setIsFullscreen(true);
+              setShowFullscreenPrompt(false);
+            } else {
+              setShowFullscreenPrompt(true);
+            }
+          });
       } else if (el.webkitRequestFullscreen) {
         el.webkitRequestFullscreen();
         setIsFullscreen(true);
+        setShowFullscreenPrompt(false);
       } else if (el.msRequestFullscreen) {
         el.msRequestFullscreen();
         setIsFullscreen(true);
+        setShowFullscreenPrompt(false);
+      } else {
+        if (isAndroidOrExambroApp()) {
+          setIsFullscreen(true);
+          setShowFullscreenPrompt(false);
+        } else {
+          setShowFullscreenPrompt(true);
+        }
       }
     } catch {
-      setShowFullscreenPrompt(true);
+      if (isAndroidOrExambroApp()) {
+        setIsFullscreen(true);
+        setShowFullscreenPrompt(false);
+      } else {
+        setShowFullscreenPrompt(true);
+      }
     }
   }, []);
 
   // AUTO FULLSCREEN ON START
   useEffect(() => {
-    requestFullscreenMode();
+    if (isAndroidOrExambroApp()) {
+      setIsFullscreen(true);
+      setShowFullscreenPrompt(false);
+    } else {
+      requestFullscreenMode();
+    }
+
     // Sinkronisasi Password Keluar Ujian ke Android Exambro
     try {
       const exitPass = (window as any).__CBT_EXIT_PASSWORD__;
@@ -368,6 +425,12 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     } catch (e) {}
 
     const timer = setTimeout(() => {
+      // Jika di aplikasi Android, jangan pernah paksa prompt layar penuh
+      if (isAndroidOrExambroApp()) {
+        setIsFullscreen(true);
+        setShowFullscreenPrompt(false);
+        return;
+      }
       const isFs = Boolean(document.fullscreenElement || (document as any).webkitFullscreenElement);
       if (!isFs) setShowFullscreenPrompt(true);
     }, 1200);
@@ -1045,6 +1108,11 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
 
     // A. Fullscreen Change
     const handleFullscreenChange = () => {
+      // Jika di aplikasi Android / Exambro, layar penuh diatur oleh OS aplikasi
+      if (isAndroidOrExambroApp()) {
+        setIsFullscreen(true);
+        return;
+      }
       const isFs = Boolean(document.fullscreenElement || (document as any).webkitFullscreenElement);
       setIsFullscreen(isFs);
       // Jika dokumen sedang hidden (sedang di tab lain), jangan dobel hitung pelanggaran fullscreen
@@ -2046,9 +2114,29 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
               Untuk menjaga integritas dan ketertiban ujian, Anda diwajibkan mengaktifkan mode layar penuh (Fullscreen).
             </p>
             <button
-              onClick={() => {
-                requestFullscreenMode();
-                setShowFullscreenPrompt(false);
+              onClick={async () => {
+                try {
+                  const exambro = (window as any).AndroidExambro || (window as any).Android;
+                  if (exambro?.requestFullscreen) {
+                    try { exambro.requestFullscreen(); } catch {}
+                  } else if (exambro?.enterFullscreen) {
+                    try { exambro.enterFullscreen(); } catch {}
+                  }
+                  const el = document.documentElement as any;
+                  if (el?.requestFullscreen) {
+                    await el.requestFullscreen();
+                  } else if (el?.webkitRequestFullscreen) {
+                    el.webkitRequestFullscreen();
+                  } else if (el?.msRequestFullscreen) {
+                    el.msRequestFullscreen();
+                  }
+                } catch (err) {
+                  console.warn('Gagal aktifkan fullscreen via tombol interaksi:', err);
+                } finally {
+                  // Apapun hasilnya di HTML5 WebView, loloskan dan tutup modal agar siswa di aplikasi Android tidak stuck
+                  setIsFullscreen(true);
+                  setShowFullscreenPrompt(false);
+                }
               }}
               className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs shadow-md transition cursor-pointer"
             >

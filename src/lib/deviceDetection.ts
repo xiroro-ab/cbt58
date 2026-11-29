@@ -64,3 +64,14 @@ export function isAndroidOrExambroApp(): boolean {
 
   return false;
 }
+
+/**
+ * Mendeteksi apakah perangkat saat ini berbasis Android atau perangkat sentuh mobile
+ * (digunakan untuk membedakan perlakuan tekan lama/copy-paste senyap vs pelanggaran di web PC).
+ */
+export function isAndroidDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isAndroidOrExambroApp()) return true;
+  const ua = navigator.userAgent || '';
+  return /Android/i.test(ua) || /Mobile|Tablet|iPad|iPhone/i.test(ua);
+}

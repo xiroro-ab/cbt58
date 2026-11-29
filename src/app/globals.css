@@ -57,6 +57,13 @@ select option {
   background: rgba(150, 150, 150, 0.5);
 }
 
+/* Cegah bubble menu konteks & popup salin/tempel bawaan browser pada sentuhan lama (long-press) di Android/iOS */
+.select-none {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
 /* Styling Khusus Cetak Kertas & Simpan PDF Resmi (Bebas Glitch Tema Hitam) */
 @media print {
   html,

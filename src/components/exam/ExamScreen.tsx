@@ -50,7 +50,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { Footer } from '@/components/layout/Footer';
-import { isAndroidOrExambroApp } from '@/lib/deviceDetection';
+import { isAndroidOrExambroApp, isAndroidDevice } from '@/lib/deviceDetection';
 
 interface ExamScreenProps {
   subject: Subject;
@@ -1152,29 +1152,63 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
       sendDirectHeartbeat(true);
     };
 
-    // D. Blokir Klik Kanan (Context Menu)
+    // D. Blokir Klik Kanan / Tekan Lama (Context Menu)
     const handleContextMenu = (e: MouseEvent) => {
       e.preventDefault();
-      handleViolation('Mencoba klik kanan pada lembar ujian.');
+      // Di Android / Mobile: Blokir menu konteks secara senyap (tanpa notifikasi/pelanggaran)
+      // agar gestur sentuh lama (tekan lama/hold jari saat membaca/scroll) tidak memicu sanksi palsu.
+      // Di Web PC / Laptop: Tetap catat pelanggaran dan tampilkan peringatan.
+      if (!isAndroidDevice()) {
+        handleViolation('Mencoba klik kanan pada lembar ujian.');
+      }
     };
 
-    // E. Blokir Copy, Cut, Paste
+    // E. Blokir Copy, Cut, Paste (Teks tetap 100% tidak bisa disalin/ditempel)
     const handleCopy = (e: ClipboardEvent) => {
       e.preventDefault();
-      handleViolation('Mencoba menyalin (copy) konten soal.');
+      try {
+        if (e.clipboardData) e.clipboardData.clearData();
+      } catch {}
+      // Di Android / Mobile: Blokir senyap tanpa notifikasi atau sanksi pelanggaran
+      // Di Web PC / Laptop: Berikan peringatan & sanksi pelanggaran
+      if (!isAndroidDevice()) {
+        handleViolation('Mencoba menyalin (copy) konten soal.');
+      }
     };
 
     const handleCut = (e: ClipboardEvent) => {
       e.preventDefault();
-      handleViolation('Mencoba memotong (cut) teks lembar ujian.');
+      try {
+        if (e.clipboardData) e.clipboardData.clearData();
+      } catch {}
+      if (!isAndroidDevice()) {
+        handleViolation('Mencoba memotong (cut) teks lembar ujian.');
+      }
     };
 
     const handlePaste = (e: ClipboardEvent) => {
       e.preventDefault();
-      handleViolation('Mencoba menempelkan (paste) teks ke lembar jawaban.');
+      try {
+        if (e.clipboardData) e.clipboardData.clearData();
+      } catch {}
+      // Di Android / Mobile: Blokir tempel secara senyap tanpa notifikasi atau sanksi pelanggaran
+      // Di Web PC / Laptop: Berikan peringatan & sanksi pelanggaran
+      if (!isAndroidDevice()) {
+        handleViolation('Mencoba menempelkan (paste) teks ke lembar jawaban.');
+      }
     };
 
-    // F. Blokir Tombol Pintas Keyboard (F12, DevTools, Ctrl+C/V/U/P/S, Alt+Tab)
+    // F. Blokir Seleksi Teks Liar (Select Start)
+    const handleSelectStart = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      // Izinkan penempatan kursor teks pada textarea esai
+      const isInputField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+      if (!isInputField) {
+        e.preventDefault();
+      }
+    };
+
+    // G. Blokir Tombol Pintas Keyboard (F12, DevTools, Ctrl+C/V/U/P/S, Alt+Tab)
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
 
@@ -1195,7 +1229,9 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
       // Ctrl + C, Ctrl + V, Ctrl + X
       if (e.ctrlKey && ['c', 'v', 'x'].includes(key)) {
         e.preventDefault();
-        handleViolation(`Mencoba menggunakan tombol pintas salin/tempel (Ctrl+${key.toUpperCase()}).`);
+        if (!isAndroidDevice()) {
+          handleViolation(`Mencoba menggunakan tombol pintas salin/tempel (Ctrl+${key.toUpperCase()}).`);
+        }
         return;
       }
     };
@@ -1291,6 +1327,7 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     window.addEventListener('blur', handleBlur);
     window.addEventListener('focus', handleFocus);
     document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('selectstart', handleSelectStart);
     document.addEventListener('copy', handleCopy);
     document.addEventListener('cut', handleCut);
     document.addEventListener('paste', handlePaste);
@@ -1307,6 +1344,7 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
       window.removeEventListener('blur', handleBlur);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('selectstart', handleSelectStart);
       document.removeEventListener('copy', handleCopy);
       document.removeEventListener('cut', handleCut);
       document.removeEventListener('paste', handlePaste);

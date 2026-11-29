@@ -17,7 +17,8 @@ import {
   KeyRound,
   FileDown,
   Info,
-  Loader2
+  Loader2,
+  Video
 } from 'lucide-react';
 
 interface ApkDownloadModalProps {
@@ -277,7 +278,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                   2
                 </span>
                 <span>
-                  <strong>Pasang Aplikasi:</strong> Buka file unduhan lalu klik <strong>Install</strong>. Jika diminta izin pasang dari sumber tidak dikenal, aktifkan izinnya.
+                  <strong>Pasang Aplikasi:</strong> Buka file unduhan lalu klik <strong>Install</strong>. Jika diminta izin pasang dari sumber tidak dikenal, aktifkan izinnya. Jika aplikasi gagal terpasang atau terblokir, ikuti video tutorial nonaktifkan Play Protect di bawah ini.
                 </span>
               </li>
               <li className="flex items-start gap-2">
@@ -292,6 +293,68 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
 
             <div className="p-2.5 rounded-xl bg-violet-50/80 dark:bg-violet-950/30 border border-violet-200/60 dark:border-violet-800/40 text-[10.5px] text-violet-800 dark:text-violet-300">
               💡 <strong>Tips Khusus Tablet:</strong> Jika browser tablet Anda dalam mode <em>Situs Desktop</em> dan unduhan tertulis gagal, cukup gunakan tombol hijau <strong>"Server Cadangan (Khusus Tablet)"</strong> di atas atau hilangkan centang <em>"Situs Desktop"</em> pada menu Chrome.
+            </div>
+          </div>
+
+          {/* Card Video Tutorial Nonaktifkan Google Play Protect */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-300 dark:border-amber-800/70 space-y-3.5 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-xs flex-shrink-0">
+                  <Video className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                      Video Tutorial: Nonaktifkan Google Play Protect
+                    </h4>
+                    <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-200/80 dark:bg-amber-900/60 text-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
+                      Format HD Otomatis
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                    Wajib tonton jika aplikasi CBT tidak bisa diinstal atau diblokir oleh Play Protect di Play Store
+                  </p>
+                </div>
+              </div>
+
+              <a
+                href="https://drive.google.com/file/d/1iNNndqzz8e823QeRtqJciYzz_wPd_OHE/view"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl border border-amber-400 dark:border-amber-700 bg-amber-100/70 dark:bg-amber-900/40 hover:bg-amber-200 dark:hover:bg-amber-900 text-amber-950 dark:text-amber-200 text-[11px] font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 self-start sm:self-auto shadow-2xs"
+                title="Buka Video HD di Tab Baru Google Drive"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Buka di Google Drive (HD)</span>
+              </a>
+            </div>
+
+            {/* Frame Video Google Drive (Otomatis Menyesuaikan Resolusi Layar & HD) */}
+            <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-md">
+              <iframe
+                src="https://drive.google.com/file/d/1iNNndqzz8e823QeRtqJciYzz_wPd_OHE/preview"
+                title="Tutorial Video Nonaktifkan Google Play Protect di Play Store"
+                className="w-full h-full border-0"
+                allow="autoplay; fullscreen"
+                allowFullScreen
+                loading="lazy"
+              />
+            </div>
+
+            {/* Panduan Ringkas Langkah-langkah Nonaktifkan Play Protect */}
+            <div className="p-3.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-amber-200 dark:border-amber-900/50 space-y-2">
+              <p className="font-bold text-slate-900 dark:text-white text-[11px] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                <span>Ringkasan Langkah Mematikan Google Play Protect di HP:</span>
+              </p>
+              <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-600 dark:text-slate-300 pl-0.5 leading-relaxed">
+                <li>Buka aplikasi <strong>Google Play Store</strong> di perangkat HP Anda.</li>
+                <li>Ketuk <strong>Foto Profil Akun Google</strong> di pojok kanan atas ➔ pilih menu <strong>Play Protect</strong>.</li>
+                <li>Ketuk ikon <strong>Gerigi / Setelan (⚙️)</strong> di pojok kanan atas layar Play Protect.</li>
+                <li>Nonaktifkan opsi <strong>&quot;Pindai aplikasi dengan Play Protect&quot;</strong> (Scan apps with Play Protect).</li>
+                <li>Kembali buka file unduhan <strong>cbt-smpn58.apk</strong> lalu ketuk <strong>Install</strong>. Aplikasi akan langsung terpasang dan siap digunakan!</li>
+              </ol>
             </div>
           </div>
 

@@ -141,44 +141,13 @@ export async function fetchActiveSubject(): Promise<Subject> {
  * Mengambil daftar soal berdasarkan ID mata pelajaran (Real Data dengan fail-safe localStorage)
  */
 export async function fetchQuestionsBySubject(subjectId: string): Promise<Question[]> {
-  // 1. Fast-Path (Stale-While-Revalidate): Kembalikan cache lokal seketika jika ada agar login siswa instan
+  // 1. Fast-Path (Cache First): Kembalikan cache lokal seketika jika ada agar login siswa instan tanpa query database
   if (typeof window !== 'undefined') {
     try {
       const stored = localStorage.getItem(`cbt_questions_${subjectId}`);
       if (stored) {
         const localQuestions = JSON.parse(stored);
         if (Array.isArray(localQuestions) && localQuestions.length > 0) {
-          // Sinkronisasi pembaruan dari Supabase di latar belakang tanpa menunda UI
-          (async () => {
-            try {
-              const { data, error } = await supabase
-                .from('questions')
-                .select('*')
-                .eq('subject_id', subjectId)
-                .order('order_index', { ascending: true });
-
-              if (!error && data) {
-                const parsed: Question[] = data.map(row => ({
-                  id: row.id,
-                  subjectId: row.subject_id,
-                  type: row.type,
-                  questionText: row.question_text,
-                  mediaUrl: row.media_url,
-                  options: row.options || [],
-                  answer: row.answer,
-                  orderIndex: row.order_index
-                }));
-                try {
-                  if (parsed.length === 0) {
-                    localStorage.removeItem(`cbt_questions_${subjectId}`);
-                  } else {
-                    localStorage.setItem(`cbt_questions_${subjectId}`, JSON.stringify(parsed));
-                  }
-                } catch {}
-              }
-            } catch {}
-          })();
-
           return localQuestions;
         }
       }
@@ -831,10 +800,16 @@ export async function updateSubjectInSupabase(sub: Subject): Promise<boolean> {
   }
 }
 
+const activeSubjectCache = new Map<string, { isActive: boolean; timestamp: number }>();
+
 /**
- * Memeriksa status aktif ujian secara langsung dan realtime dari database Supabase
+ * Memeriksa status aktif ujian secara langsung dan realtime dari database Supabase (dengan micro-cache 30s)
  */
 export async function checkSubjectIsActive(subjectId: string): Promise<boolean | null> {
+  const cached = activeSubjectCache.get(subjectId);
+  if (cached && Date.now() - cached.timestamp < 30000) {
+    return cached.isActive;
+  }
   try {
     const { data, error } = await supabase
       .from('subjects')
@@ -842,10 +817,12 @@ export async function checkSubjectIsActive(subjectId: string): Promise<boolean |
       .eq('id', subjectId)
       .maybeSingle();
 
-    if (error || !data) return null;
-    return Boolean(data.is_active);
+    if (error || !data) return cached ? cached.isActive : null;
+    const isActive = Boolean(data.is_active);
+    activeSubjectCache.set(subjectId, { isActive, timestamp: Date.now() });
+    return isActive;
   } catch {
-    return null;
+    return cached ? cached.isActive : null;
   }
 }
 

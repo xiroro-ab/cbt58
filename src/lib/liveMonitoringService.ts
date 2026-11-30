@@ -742,7 +742,8 @@ export function subscribeToStudentCommands(
 
   const scheduleNextPoll = () => {
     if (stopped) return;
-    const delay = 7000 + Math.floor(Math.random() * 3000);
+    // Interval 20-30 detik dengan jitter acak agar 300 siswa tidak membanjiri Supabase Free Tier
+    const delay = 20000 + Math.floor(Math.random() * 10000);
     pollTimer = setTimeout(async () => {
       await poll();
       scheduleNextPoll();

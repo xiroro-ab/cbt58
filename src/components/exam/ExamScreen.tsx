@@ -477,8 +477,8 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     }, typeof focusState === 'boolean');
   }, [studentName, subject.id, studentActualClass, questions.length]);
 
-  // 2. LIVE MONITORING HEARTBEAT (15 DETIK + JITTER - OPTIMIZED FOR 300 STUDENTS)
-  // Jitter mencegah 180 siswa menulis ke database pada detik yang sama.
+  // 2. LIVE MONITORING HEARTBEAT (30-40 DETIK + JITTER - OPTIMIZED FOR 300 STUDENTS ON FREE TIER)
+  // Jitter dan interval 30-40 detik memastikan beban database tetap sangat rendah (< 10 req/detik)
   useEffect(() => {
     if (isExamCompleted) return;
 
@@ -488,7 +488,7 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     const tick = () => {
       if (stopped) return;
       sendDirectHeartbeat();
-      const nextDelay = 15000 + Math.floor(Math.random() * 4000);
+      const nextDelay = 30000 + Math.floor(Math.random() * 10000);
       timer = setTimeout(tick, nextDelay);
     };
 
@@ -854,8 +854,8 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
 
     const scheduleNextCheck = () => {
       if (stopped || isCompletedRef.current) return;
-      // Gunakan interval 15-20 detik dengan jitter acak agar 150 siswa tidak mengecek bersamaan
-      const delay = 15000 + Math.floor(Math.random() * 5000);
+      // Gunakan interval 45-60 detik dengan jitter acak agar 300 siswa tidak membebani server database gratis
+      const delay = 45000 + Math.floor(Math.random() * 15000);
       pollTimer = setTimeout(async () => {
         await checkProctorCompletion();
         scheduleNextCheck();
@@ -1682,15 +1682,27 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
           </div>
 
           {/* Kotak Nilai */}
-          <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-1">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Skor Akhir Ujian</span>
-            <div className="text-5xl font-black text-violet-600 dark:text-violet-400">
-              {completedResult.score}%
+          {completedResult.savedOnServer === false && completedResult.score === 0 ? (
+            <div className="p-6 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 space-y-2">
+              <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 uppercase tracking-wider flex items-center justify-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                Lembar Jawaban Berhasil Diamankan
+              </span>
+              <p className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed font-medium">
+                Seluruh jawaban Anda telah tersimpan aman di perangkat. Nilai akhir resmi sedang disinkronkan ke server pengawas.
+              </p>
             </div>
-            <p className="text-xs text-slate-500 pt-1">
-              Poin: {completedResult.totalEarned} / {completedResult.totalMax}
-            </p>
-          </div>
+          ) : (
+            <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-1">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Skor Akhir Ujian</span>
+              <div className="text-5xl font-black text-violet-600 dark:text-violet-400">
+                {completedResult.score}%
+              </div>
+              <p className="text-xs text-slate-500 pt-1">
+                Poin: {completedResult.totalEarned} / {completedResult.totalMax}
+              </p>
+            </div>
+          )}
 
           <div className="text-xs text-slate-500 space-y-1">
             <p>Mata Pelajaran: <strong>{subject.title}</strong></p>

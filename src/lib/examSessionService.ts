@@ -8,6 +8,10 @@ export type ProctorCommandAction = 'FORCE_FINISH' | 'RESET_VIOLATION' | 'RESET_E
 // Jendela waktu aktif 30 menit mencegah sesi siswa gugur hanya karena selisih jam perangkat (clock skew)
 const ACTIVE_WINDOW_MS = 1800000;
 
+let lastStaleCleanupTime = 0;
+let lastKnownActiveSessions: ExamSession[] = [];
+let lastFetchSuccessTime = 0;
+
 const SESSION_COLUMNS =
   'id,subject_id,student_name,class_name,start_time,last_heartbeat,progress_count,total_questions,remaining_seconds,violation_count,status,is_focus';
 
@@ -48,46 +52,8 @@ export async function upsertExamSession(
     payload.answers = Array.isArray(session.answers) ? session.answers : [];
   }
 
-  // Proteksi 1: Jika siswa sudah memiliki nilai akhir di exam_results (diselesaikan paksa oleh guru atau submit mandiri),
-  // TOLAK KERAS semua heartbeat baru agar sesi ujian tidak pernah hidup kembali!
-  try {
-    const { data: alreadySubmitted } = await supabase
-      .from('exam_results')
-      .select('id')
-      .eq('subject_id', session.subjectId)
-      .ilike('student_name', cleanName)
-      .limit(1)
-      .maybeSingle();
-
-    if (alreadySubmitted) {
-      // Bersihkan sesi aktif siswa yang sudah selesai agar database tetap bersih
-      await supabase
-        .from('exam_sessions')
-        .delete()
-        .eq('subject_id', session.subjectId)
-        .ilike('student_name', cleanName);
-      return true;
-    }
-  } catch {}
-
-  // Proteksi 2: Jika pengawas telah menyelesaikan ujian siswa ('completed'),
-  // jangan biarkan heartbeat siswa menimpa status completed kembali menjadi ongoing.
-  if (session.status !== 'completed') {
-    try {
-      const { data: existing } = await supabase
-        .from('exam_sessions')
-        .select('status')
-        .eq('subject_id', session.subjectId)
-        .ilike('student_name', cleanName)
-        .limit(1)
-        .maybeSingle();
-
-      if (existing && existing.status === 'completed') {
-        return true;
-      }
-    } catch {}
-  }
-
+  // OPTIMASI SKALABILITAS TINGGI (150+ SISWA):
+  // Eksekusi langsung upsert tunggal tanpa query SELECT pendahuluan untuk memotong 66% beban database
   let { error } = await supabase
     .from('exam_sessions')
     .upsert(payload, { onConflict: 'subject_id,student_name,class_name' });
@@ -109,8 +75,7 @@ export async function upsertExamSession(
   if (error) {
     console.error('Gagal simpan sesi ujian ke Supabase:', {
       code: error.code,
-      message: error.message,
-      hint: 'Pastikan supabase_fix_exam_sessions.sql sudah dijalankan di Supabase SQL Editor.'
+      message: error.message
     });
     return false;
   }
@@ -132,6 +97,10 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
   const { data, error } = await query;
   if (error || !data) {
     if (error) console.warn('Gagal ambil sesi ujian aktif:', error.message);
+    // Jika terjadi timeout atau gangguan jaringan sesaat, jangan kosongkan tampilan jika cache masih baru (< 45 detik)
+    if (lastKnownActiveSessions.length > 0 && Date.now() - lastFetchSuccessTime < 45000) {
+      return lastKnownActiveSessions;
+    }
     return [];
   }
 
@@ -160,13 +129,14 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
   } catch {}
 
   const sinceEpoch = Date.now() - ACTIVE_WINDOW_MS;
+  const staleSessionIds: string[] = [];
+
   const activeSessions: ExamSession[] = data
     .filter((row: any) => {
       const name = (row.student_name || '').toLowerCase().trim();
       const cls = (row.class_name || '').toLowerCase().trim();
       if (submittedSet.has(name) || (cls && submittedSet.has(`${name}|${cls}`))) {
-        // Hapus sesi basi ini dari exam_sessions agar database tetap bersih
-        void supabase.from('exam_sessions').delete().eq('id', row.id);
+        staleSessionIds.push(row.id);
         return false;
       }
       return row.status === 'blocked' || toEpoch(row.last_heartbeat, 0) >= sinceEpoch;
@@ -187,6 +157,16 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
       remainingSeconds: Number(row.remaining_seconds) || 0,
       isFocus: row.is_focus !== false
     }));
+
+  // Batch delete sesi yang sudah selesai tanpa memblokir socket browser atau event loop
+  if (staleSessionIds.length > 0 && Date.now() - lastStaleCleanupTime > 30000) {
+    lastStaleCleanupTime = Date.now();
+    void supabase
+      .from('exam_sessions')
+      .delete()
+      .in('id', staleSessionIds.slice(0, 100))
+      .then(() => {}, () => {});
+  }
 
   // SINKRONISASI OTORITATIF STATUS TERKUNCI (ANTI-CHEAT):
   // Baca juga status autolock dari exam_notifications. Jika ada siswa yang terkunci (locked: true)
@@ -244,6 +224,11 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
     }
   } catch (err) {
     console.warn('Gagal membaca sinkronisasi notifikasi kunci:', err);
+  }
+
+  if (activeSessions.length > 0 || lastKnownActiveSessions.length === 0) {
+    lastKnownActiveSessions = activeSessions;
+    lastFetchSuccessTime = Date.now();
   }
 
   return activeSessions;

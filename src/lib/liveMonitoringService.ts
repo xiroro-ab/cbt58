@@ -110,6 +110,35 @@ function getSharedBroadcastChannel(): BroadcastChannel | null {
 
 // Singleton Supabase Realtime Channel untuk sinkronisasi lintas perangkat (HP siswa <-> Laptop pengawas)
 let sharedSupaChannel: any = null;
+let batchBroadcastTimeout: ReturnType<typeof setTimeout> | null = null;
+const pendingBroadcastSessions = new Map<string, ExamSession>();
+
+function scheduleBatchedBroadcastNotification() {
+  if (batchBroadcastTimeout) return;
+  batchBroadcastTimeout = setTimeout(() => {
+    batchBroadcastTimeout = null;
+    if (pendingBroadcastSessions.size === 0 || liveSessionListeners.size === 0) return;
+
+    const current = getStoredSessions();
+    const map = new Map<string, ExamSession>();
+    for (const s of current) {
+      if (s?.studentName) map.set(s.studentName.toLowerCase().trim(), s);
+    }
+    for (const [name, sess] of pendingBroadcastSessions.entries()) {
+      map.set(name, sess);
+    }
+    pendingBroadcastSessions.clear();
+
+    const updated = Array.from(map.values());
+    try {
+      localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
+    liveSessionListeners.forEach(fn => {
+      try { fn(updated); } catch {}
+    });
+  }, 1500);
+}
+
 function initSupabaseChannel() {
   if (!isSupabaseConfigured || typeof window === 'undefined') return null;
   if (!sharedSupaChannel) {
@@ -128,16 +157,8 @@ function initSupabaseChannel() {
 
           const session: ExamSession = payload.payload;
           if (session && session.studentName) {
-            const cleanName = session.studentName.toLowerCase().trim();
-            const current = getStoredSessions();
-            const updated = [
-              session,
-              ...current.filter(s => s.studentName.toLowerCase().trim() !== cleanName)
-            ];
-            localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(updated));
-            liveSessionListeners.forEach(fn => {
-              try { fn(updated); } catch {}
-            });
+            pendingBroadcastSessions.set(session.studentName.toLowerCase().trim(), session);
+            scheduleBatchedBroadcastNotification();
           }
         })
         .on('broadcast', { event: 'session_removed' }, (payload: any) => {
@@ -320,8 +341,9 @@ export function reportStudentSession(session: ExamSession, forceDbWrite = false)
   const answersJson = JSON.stringify(session.answers || []);
   const includeAnswers = lastAnswersSent.get(key) !== answersJson;
 
-  // Jika jawaban berubah atau force write, jangan throttle; jika hanya heartbeat waktu, throttle tiap 3 detik
-  if (!forceDbWrite && !includeAnswers && session.status !== 'blocked' && now - lastWrite < 3000) return;
+  // Throttle detak jantung: jika forceDbWrite atau status blocked, kirim segera.
+  // Untuk heartbeat rutin dan perubahan jawaban, berikan throttle minimal 4 detik agar tidak membanjiri server
+  if (!forceDbWrite && session.status !== 'blocked' && now - lastWrite < 4000) return;
 
   lastDbHeartbeat.set(key, now);
   if (includeAnswers) lastAnswersSent.set(key, answersJson);
@@ -692,34 +714,47 @@ export function subscribeToStudentCommands(
     }
   });
 
-  // 2. Jalur lintas perangkat: polling database tiap 3 detik untuk menerima perintah baru (FORCE_FINISH, RESET_VIOLATION, RESET_EXAM).
+  // 2. Jalur lintas perangkat: polling database untuk menerima perintah baru (FORCE_FINISH, RESET_VIOLATION, RESET_EXAM).
+  // Menggunakan interval adaptif 7-10 detik dengan jitter acak agar 150+ siswa tidak membanjiri Supabase
+  let pollTimer: ReturnType<typeof setTimeout> | null = null;
   const poll = async () => {
     if (stopped) return;
-    const cmd = await readProctorCommand(subjectId, studentName, className);
-    if (!cmd || stopped) return;
-    if (handledCommandIds.has(cmd.id)) return;
+    try {
+      const cmd = await readProctorCommand(subjectId, studentName, className);
+      if (!cmd || stopped) return;
+      if (handledCommandIds.has(cmd.id)) return;
 
-    handledCommandIds.add(cmd.id);
-    void clearProctorCommand(subjectId, studentName, className);
-    onCommand({
-      id: cmd.id,
-      action: cmd.action,
-      studentName,
-      subjectId,
-      className,
-      timestamp: cmd.commandAt,
-      score: cmd.score,
-      totalEarned: cmd.totalEarned,
-      totalMax: cmd.totalMax
-    });
+      handledCommandIds.add(cmd.id);
+      void clearProctorCommand(subjectId, studentName, className);
+      onCommand({
+        id: cmd.id,
+        action: cmd.action,
+        studentName,
+        subjectId,
+        className,
+        timestamp: cmd.commandAt,
+        score: cmd.score,
+        totalEarned: cmd.totalEarned,
+        totalMax: cmd.totalMax
+      });
+    } catch {}
   };
 
-  const intervalId = setInterval(poll, 3000);
+  const scheduleNextPoll = () => {
+    if (stopped) return;
+    const delay = 7000 + Math.floor(Math.random() * 3000);
+    pollTimer = setTimeout(async () => {
+      await poll();
+      scheduleNextPoll();
+    }, delay);
+  };
+
+  scheduleNextPoll();
 
   return () => {
     stopped = true;
     studentCommandListeners.delete(commandHandler);
-    clearInterval(intervalId);
+    if (pollTimer) clearTimeout(pollTimer);
   };
 }
 
@@ -736,6 +771,7 @@ export function subscribeToLiveSessions(
   let remoteSessions: ExamSession[] = [];
   let hasRemoteSnapshot = false;
   let refreshInFlight = false;
+  let lastSuccessfulRemoteFetch = 0;
   const observedHeartbeats = new Map<string, { lastHeartbeat: number; observedAt: number }>();
 
   const emit = () => {
@@ -756,13 +792,26 @@ export function subscribeToLiveSessions(
     onUpdate(Array.from(merged.values()));
   };
 
-  // Lokal: 2 detik (tab/perangkat yang sama). Database: 4 detik (lintas perangkat).
+  // Lokal: 2 detik (tab/perangkat yang sama). Database: 5 detik (lintas perangkat).
   const refreshRemote = async () => {
     if (stopped || refreshInFlight) return;
     refreshInFlight = true;
     try {
       const sessions = await fetchActiveExamSessions(subjectId);
       if (stopped) return;
+
+      // Proteksi anti layar kosong saat lonjakan koneksi: jika fetch gagal/kosong tapi sebelumnya ada sesi aktif,
+      // tahan data terakhir hingga 45 detik
+      if ((!sessions || sessions.length === 0) && hasRemoteSnapshot && remoteSessions.length > 0) {
+        if (Date.now() - lastSuccessfulRemoteFetch < 45000) {
+          emit();
+          return;
+        }
+      }
+
+      if (sessions && sessions.length > 0) {
+        lastSuccessfulRemoteFetch = Date.now();
+      }
 
       const receivedAt = Date.now();
       const observedSessions = sessions.map(session => {
@@ -800,7 +849,7 @@ export function subscribeToLiveSessions(
   void refreshRemote();
 
   const localInterval = setInterval(emit, 2000);
-  const remoteInterval = setInterval(refreshRemote, 4000);
+  const remoteInterval = setInterval(refreshRemote, 5000);
 
   return () => {
     stopped = true;

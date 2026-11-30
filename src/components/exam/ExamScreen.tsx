@@ -338,6 +338,8 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
   const currentIndexRef = useRef(currentIndex);
   currentIndexRef.current = currentIndex;
 
+  const answerHeartbeatTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const secondsRemainingRef = useRef(secondsRemaining);
   secondsRemainingRef.current = secondsRemaining;
 
@@ -815,53 +817,64 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     return () => clearInterval(pollInterval);
   }, [isLocked, isExamCompleted, subject.id, studentName, subject.violationLimit, blockedKey, stateKey, sendDirectHeartbeat, requestFullscreenMode]);
 
-  // 3c. FAIL-SAFE PENGECEKAN STATUS SELESAI / SIMPAN PAKSA OLEH PENGAWAS (SETIAP 3 DETIK + ON WAKEUP)
+  // 3c. FAIL-SAFE PENGECEKAN STATUS SELESAI / SIMPAN PAKSA OLEH PENGAWAS (OPTIMALISASI SKALABILITAS TINGGI 150+ SISWA)
   // Menjamin jika guru menekan "Simpan Paksa", layar siswa seketika berganti ke hasil ujian
   // sekalipun HP siswa baru dibuka dari kondisi layar mati / lockscreen.
   useEffect(() => {
     if (isExamCompleted) return;
 
     let stopped = false;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
     const checkProctorCompletion = async () => {
       if (stopped || isCompletedRef.current) return;
       try {
-        // A. Cek apakah pengawas telah menyimpan nilai siswa ke database nilai
-        let subStatus = await checkStudentExamSubmission(subject.id, studentName, studentActualClass);
-        if (!subStatus.isSubmitted) {
-          subStatus = await checkStudentExamSubmission(subject.id, studentName);
-        }
-        if (stopped || isCompletedRef.current) return;
-        if (subStatus.isSubmitted) {
-          void triggerForceFinish('Diselesaikan oleh Pengawas', subStatus.score, subStatus.totalEarned, subStatus.totalMax);
-          return;
-        }
-
-        // B. Cek apakah status sesi siswa di server telah diubah pengawas menjadi 'completed'
+        // Cek status sesi siswa di server
         const sessionCheck = await lookupStudentExamSession(subject.id, studentName, studentActualClass);
         if (stopped || isCompletedRef.current) return;
+
         if (sessionCheck.session && sessionCheck.session.status === 'completed') {
           let finalSub = await checkStudentExamSubmission(subject.id, studentName, studentActualClass);
           if (!finalSub.isSubmitted) finalSub = await checkStudentExamSubmission(subject.id, studentName);
           void triggerForceFinish('Diselesaikan Paksa oleh Pengawas', finalSub.score, finalSub.totalEarned, finalSub.totalMax);
           return;
         }
+
+        // Jika sesi tidak ditemukan di database (sudah dihapus karena ujian telah dikumpulkan/selesai)
+        if (sessionCheck.available && !sessionCheck.session) {
+          const subStatus = await checkStudentExamSubmission(subject.id, studentName, studentActualClass);
+          if (stopped || isCompletedRef.current) return;
+          if (subStatus.isSubmitted) {
+            void triggerForceFinish('Diselesaikan oleh Pengawas', subStatus.score, subStatus.totalEarned, subStatus.totalMax);
+            return;
+          }
+        }
       } catch {}
     };
 
-    // Jalankan segera saat mount
-    void checkProctorCompletion();
+    const scheduleNextCheck = () => {
+      if (stopped || isCompletedRef.current) return;
+      // Gunakan interval 15-20 detik dengan jitter acak agar 150 siswa tidak mengecek bersamaan
+      const delay = 15000 + Math.floor(Math.random() * 5000);
+      pollTimer = setTimeout(async () => {
+        await checkProctorCompletion();
+        scheduleNextCheck();
+      }, delay);
+    };
 
-    // Polling setiap 3 detik
-    const interval = setInterval(checkProctorCompletion, 3000);
+    // Jalankan segera saat mount
+    void checkProctorCompletion().then(() => scheduleNextCheck());
 
     // Deteksi saat HP siswa di-unlock atau tab kembali aktif
     const handleWakeup = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !isCompletedRef.current) {
         void checkProctorCompletion();
       }
     };
     const handleFocus = () => {
-      void checkProctorCompletion();
+      if (!isCompletedRef.current) {
+        void checkProctorCompletion();
+      }
     };
 
     document.addEventListener('visibilitychange', handleWakeup);
@@ -869,7 +882,7 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
 
     return () => {
       stopped = true;
-      clearInterval(interval);
+      if (pollTimer) clearTimeout(pollTimer);
       document.removeEventListener('visibilitychange', handleWakeup);
       window.removeEventListener('focus', handleFocus);
     };
@@ -1456,8 +1469,13 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
       } catch {}
     }
 
-    // Segera laporkan jawaban terbaru siswa ke server agar pengawas selalu memiliki jawaban terkini
-    sendDirectHeartbeat();
+    // Laporkan jawaban terbaru siswa ke server secara debounced (3.5 detik) agar tidak membanjiri server saat siswa mengklik opsi
+    if (answerHeartbeatTimeoutRef.current) {
+      clearTimeout(answerHeartbeatTimeoutRef.current);
+    }
+    answerHeartbeatTimeoutRef.current = setTimeout(() => {
+      sendDirectHeartbeat();
+    }, 3500);
   };
 
   const handleToggleDoubt = () => {

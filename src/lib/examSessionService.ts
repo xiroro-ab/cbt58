@@ -105,24 +105,25 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
   }
 
   // FILTER OTORITATIF HASIL UJIAN (EXAM_RESULTS):
-  // Siswa yang nilainya sudah tersimpan (baik submit mandiri maupun simpan paksa oleh guru)
-  // TIDAK BOLEH PERNAH muncul lagi di Live Monitoring!
+  // Siswa yang nilainya sudah tersimpan untuk MATA PELAJARAN INI (baik submit mandiri maupun simpan paksa oleh guru)
+  // TIDAK BOLEH muncul lagi di Live Monitoring mapel tersebut.
   const submittedSet = new Set<string>();
   try {
     let resQuery = supabase
       .from('exam_results')
-      .select('student_name, class_name');
+      .select('subject_id, student_name, class_name');
     if (subjectId) {
       resQuery = resQuery.eq('subject_id', subjectId);
     }
     const { data: resData } = await resQuery;
     if (resData) {
       resData.forEach((r: any) => {
+        const sub = (r.subject_id || '').toLowerCase().trim();
         const name = (r.student_name || '').toLowerCase().trim();
         const cls = (r.class_name || '').toLowerCase().trim();
-        if (name) {
-          submittedSet.add(name);
-          if (cls) submittedSet.add(`${name}|${cls}`);
+        if (name && sub) {
+          submittedSet.add(`${sub}|${name}`);
+          if (cls) submittedSet.add(`${sub}|${name}|${cls}`);
         }
       });
     }
@@ -133,9 +134,10 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
 
   const activeSessions: ExamSession[] = data
     .filter((row: any) => {
+      const sub = (row.subject_id || '').toLowerCase().trim();
       const name = (row.student_name || '').toLowerCase().trim();
       const cls = (row.class_name || '').toLowerCase().trim();
-      if (submittedSet.has(name) || (cls && submittedSet.has(`${name}|${cls}`))) {
+      if (submittedSet.has(`${sub}|${name}`) || (cls && submittedSet.has(`${sub}|${name}|${cls}`))) {
         staleSessionIds.push(row.id);
         return false;
       }

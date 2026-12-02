@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Student, ExamResult } from '@/types/cbt';
+import { Student, ExamResult, Subject } from '@/types/cbt';
 import { useLanguage } from '@/context/LanguageContext';
-import { formatStudentGender } from '@/lib/rosterStudents';
+import { formatStudentGender, resolveStudentSingleClass } from '@/lib/rosterStudents';
 import * as XLSX from 'xlsx';
 import {
   Users,
@@ -19,12 +19,14 @@ import {
   FileText,
   Filter,
   Check,
-  Award
+  Award,
+  BookOpen
 } from 'lucide-react';
 
 interface StudentManagementProps {
   students: Student[];
   results: ExamResult[];
+  subjects?: Subject[];
   onAddStudent: (s: Student) => void;
   onUpdateStudent: (s: Student) => void;
   onDeleteStudent: (studentId: string) => void;
@@ -36,6 +38,7 @@ interface StudentManagementProps {
 export const StudentManagement: React.FC<StudentManagementProps> = ({
   students,
   results,
+  subjects = [],
   onAddStudent,
   onUpdateStudent,
   onDeleteStudent,
@@ -48,10 +51,15 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
   // Tab State
   const [subTab, setSubTab] = useState<'roster' | 'participation'>('roster');
 
-  // Filters & Search
+  // Filters & Search (Roster)
   const [classFilter, setClassFilter] = useState<string>('all');
   const [localSearch, setLocalSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  // Filters & Search (Partisipasi & Nilai Ujian)
+  const [participationSearch, setParticipationSearch] = useState('');
+  const [participationSubjectFilter, setParticipationSubjectFilter] = useState<string>('ALL');
+  const [participationClassFilter, setParticipationClassFilter] = useState<string>('ALL');
 
   // Modals State
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
@@ -89,6 +97,59 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
       return matchClass && matchSearch;
     });
   }, [students, classFilter, localSearch]);
+
+  // Daftar Mapel Tersedia pada Tab Partisipasi & Nilai Ujian
+  const subjectTitleMap = useMemo(() => {
+    const map = new Map<string, string>();
+    subjects.forEach(s => {
+      if (s?.id) map.set(s.id, s.title);
+    });
+    results.forEach(r => {
+      if (r?.subjectId && r.subjectTitle && !map.has(r.subjectId)) {
+        map.set(r.subjectId, r.subjectTitle);
+      }
+    });
+    return map;
+  }, [subjects, results]);
+
+  const participationSubjectOptions = useMemo(() => {
+    const map = new Map<string, { id: string; title: string; count: number }>();
+    subjects.forEach(s => {
+      if (s?.id) map.set(s.id, { id: s.id, title: s.title, count: 0 });
+    });
+    results.forEach(r => {
+      if (!r?.subjectId) return;
+      const existing = map.get(r.subjectId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(r.subjectId, {
+          id: r.subjectId,
+          title: r.subjectTitle || 'Paket Ujian',
+          count: 1
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [subjects, results]);
+
+  // Filter Hasil Partisipasi (Mapel, Kelas, Pencarian)
+  const filteredParticipationResults = useMemo(() => {
+    const q = participationSearch.trim().toLowerCase();
+    return results.filter(r => {
+      if (!r || !r.studentName) return false;
+      if (participationSubjectFilter !== 'ALL' && r.subjectId !== participationSubjectFilter) return false;
+      const resolvedCls = resolveStudentSingleClass(r.studentName, r.className, students) || r.className || '';
+      if (participationClassFilter !== 'ALL' && resolvedCls !== participationClassFilter) return false;
+      if (!q) return true;
+      const subTitle = (r.subjectTitle || subjectTitleMap.get(r.subjectId) || '').toLowerCase();
+      return (
+        r.studentName.toLowerCase().includes(q) ||
+        resolvedCls.toLowerCase().includes(q) ||
+        subTitle.includes(q)
+      );
+    });
+  }, [results, students, participationSearch, participationSubjectFilter, participationClassFilter, subjectTitleMap]);
 
   // Checkbox Selection
   const isAllSelected = filteredStudents.length > 0 && selectedIds.length === filteredStudents.length;
@@ -475,70 +536,131 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
       {/* VIEW SUBTAB 2: PARTISIPASI & HASIL UJIAN SISWA                 */}
       {/* ============================================================== */}
       {subTab === 'participation' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 uppercase text-[11px]">
-                <tr>
-                  <th className="py-3 px-4">Nama Siswa</th>
-                  <th className="py-3 px-4">Kelas</th>
-                  <th className="py-3 px-4">Nilai Akhir</th>
-                  <th className="py-3 px-4">Status Kelulusan</th>
-                  <th className="py-3 px-4">Waktu Selesai</th>
-                  <th className="py-3 px-4">Pelanggaran</th>
-                  <th className="py-3 px-4 text-center">Lembar Jawaban</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-200">
-                {results.length === 0 ? (
+        <div className="space-y-4">
+          {/* Filter Bar Partisipasi & Nilai Ujian */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <div className="flex items-center gap-2.5 flex-wrap flex-1">
+              <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={participationSearch}
+                  onChange={e => setParticipationSearch(e.target.value)}
+                  placeholder="Cari nama siswa atau mapel..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              {/* Filter Mata Pelajaran */}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                <BookOpen className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                <select
+                  value={participationSubjectFilter}
+                  onChange={e => setParticipationSubjectFilter(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer [color-scheme:light] dark:[color-scheme:dark] [&>option]:bg-white [&>option]:text-slate-900 [&>option]:dark:bg-slate-900 [&>option]:dark:text-slate-100"
+                >
+                  <option value="ALL">Semua Mapel ({results.length})</option>
+                  {participationSubjectOptions.map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.title} ({s.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter Kelas */}
+              <select
+                value={participationClassFilter}
+                onChange={e => setParticipationClassFilter(e.target.value)}
+                className="py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 font-semibold cursor-pointer [color-scheme:light] dark:[color-scheme:dark] [&>option]:bg-white [&>option]:text-slate-900 [&>option]:dark:bg-slate-900 [&>option]:dark:text-slate-100"
+              >
+                <option value="ALL">Semua Kelas</option>
+                {classList.map(cls => (
+                  <option key={cls} value={cls}>
+                    Kelas {cls}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+              Menampilkan <strong className="text-slate-900 dark:text-white">{filteredParticipationResults.length}</strong> dari {results.length} data
+            </span>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 uppercase text-[11px]">
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400">
-                      Belum ada siswa yang menyelesaikan ujian.
-                    </td>
+                    <th className="py-3 px-4">Nama Siswa</th>
+                    <th className="py-3 px-4">Kelas</th>
+                    <th className="py-3 px-4">Mata Pelajaran</th>
+                    <th className="py-3 px-4">Nilai Akhir</th>
+                    <th className="py-3 px-4">Status Kelulusan</th>
+                    <th className="py-3 px-4">Waktu Selesai</th>
+                    <th className="py-3 px-4">Pelanggaran</th>
+                    <th className="py-3 px-4 text-center">Lembar Jawaban</th>
                   </tr>
-                ) : (
-                  results.map((r, i) => (
-                    <tr key={r.id || i} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-violet-600 text-white font-bold text-[10px] flex items-center justify-center">
-                          {r.studentName.charAt(0)}
-                        </div>
-                        <span>{r.studentName}</span>
-                      </td>
-                      <td className="py-3 px-4">{r.className}</td>
-                      <td className="py-3 px-4 font-bold text-violet-600 dark:text-violet-400">{r.score}%</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            r.score >= 75
-                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
-                          }`}
-                        >
-                          {r.score >= 75 ? t.passedStatus : t.remedialStatus}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-400">{r.submittedAt}</td>
-                      <td className="py-3 px-4">
-                        {r.violationCount > 0 ? (
-                          <span className="text-rose-600 font-bold">{r.violationCount}x</span>
-                        ) : (
-                          <span className="text-emerald-600 font-semibold">Tertib (0)</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <button
-                          onClick={() => onViewDossier(r)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold hover:bg-violet-600 hover:text-white transition"
-                        >
-                          Dossier
-                        </button>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-200">
+                  {filteredParticipationResults.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400">
+                        {results.length === 0
+                          ? 'Belum ada siswa yang menyelesaikan ujian.'
+                          : 'Tidak ada data partisipasi yang sesuai dengan filter.'}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    filteredParticipationResults.map((r, i) => {
+                      const resolvedClass = resolveStudentSingleClass(r.studentName, r.className, students) || r.className;
+                      const subjectName = r.subjectTitle || subjectTitleMap.get(r.subjectId) || '-';
+                      return (
+                        <tr key={r.id || i} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                          <td className="py-3 px-4 font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-full bg-violet-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
+                              {r.studentName.charAt(0)}
+                            </div>
+                            <span>{r.studentName}</span>
+                          </td>
+                          <td className="py-3 px-4 font-semibold text-violet-600 dark:text-violet-400">{resolvedClass}</td>
+                          <td className="py-3 px-4 text-slate-700 dark:text-slate-300 font-medium">{subjectName}</td>
+                          <td className="py-3 px-4 font-bold text-violet-600 dark:text-violet-400">{r.score}%</td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                r.score >= 75
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                              }`}
+                            >
+                              {r.score >= 75 ? t.passedStatus : t.remedialStatus}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-slate-400">{r.submittedAt}</td>
+                          <td className="py-3 px-4">
+                            {r.violationCount > 0 ? (
+                              <span className="text-rose-600 font-bold">{r.violationCount}x</span>
+                            ) : (
+                              <span className="text-emerald-600 font-semibold">Tertib (0)</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <button
+                              onClick={() => onViewDossier(r)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold hover:bg-violet-600 hover:text-white transition cursor-pointer"
+                            >
+                              Dossier
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

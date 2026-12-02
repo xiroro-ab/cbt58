@@ -1304,6 +1304,49 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }
   }, [resultsGradeFilter, availableRombelsForResults, resultsClassFilter]);
 
+  // Daftar mapel yang berhak diakses (Admin & Pengawas: SEMUA mapel; Guru Mapel: HANYA mapel miliknya atau yang baru dibuatnya)
+  const accessibleSubjects = useMemo(() => {
+    const rawAll = allSubjects !== undefined ? allSubjects : (subject?.id ? [subject] : []);
+    const all = rawAll.filter(s => s && s.id && !deletedSubjectIds.includes(s.id));
+
+    if (currentTeacher?.role === 'admin' || currentTeacher?.role === 'pengawas' || !currentTeacher) {
+      return all;
+    }
+
+    return all.filter(s => isSubjectBelongToTeacher(s, currentTeacher, createdSubjectIds));
+  }, [allSubjects, subject, currentTeacher, deletedSubjectIds, createdSubjectIds]);
+
+  // Hasil ujian yang berhak diakses akun aktif (Admin & Pengawas: 1 sekolah; Guru Mapel saat isolasi aktif: hanya mapel miliknya)
+  const accessibleResults = useMemo(() => {
+    const subTitleMap = new Map<string, string>();
+    (allSubjects || []).forEach(s => subTitleMap.set(s.id, s.title));
+
+    const enriched = results.map(r => ({
+      ...r,
+      subjectTitle: r.subjectTitle || subTitleMap.get(r.subjectId) || (r.subjectId === subject.id ? subject.title : '')
+    }));
+
+    if (isSuperAdmin || effectiveSchoolSettings.isolateTeacherDossier === false || !currentTeacher) {
+      return enriched;
+    }
+
+    const allowedSubjectIds = new Set(accessibleSubjects.map(s => s.id));
+    const allowedSubjectNames = [
+      currentTeacher.subject,
+      ...(currentTeacher.assignments?.map(a => a.subject) || [])
+    ].filter(Boolean).map(s => s.toLowerCase().trim());
+
+    return enriched.filter(r => {
+      if (r.subjectId && allowedSubjectIds.has(r.subjectId)) return true;
+      const subTitle = (r.subjectTitle || '').toLowerCase().trim();
+      return allowedSubjectNames.some(as => {
+        if (subTitle.includes(as) || as.includes(subTitle)) return true;
+        const keywords = as.split(/[\s&,/()-]+/).map(w => w.trim()).filter(w => w.length >= 3 && !GENERIC_SUBJECT_STOP_WORDS.has(w));
+        return keywords.length > 0 && keywords.some(kw => subTitle.includes(kw));
+      });
+    });
+  }, [results, allSubjects, subject, isSuperAdmin, effectiveSchoolSettings.isolateTeacherDossier, currentTeacher, accessibleSubjects]);
+
   // Live Filtering dari Search Bar dengan Deduplikasi Ketat per Nama Siswa
   const filteredResults = useMemo(() => {
     const subTitleMap = new Map<string, string>();
@@ -1348,23 +1391,22 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }
 
     // Filter Khusus Isolasi Multi-Guru: Jika isolateTeacherDossier aktif & guru bukan superadmin/pengawas
-    const isSuperAdmin = currentTeacher?.role === 'admin' || currentTeacher?.role === 'pengawas';
     if (!isSuperAdmin && effectiveSchoolSettings.isolateTeacherDossier !== false && onlyMyAssignedSubjects && currentTeacher) {
+      const allowedSubjectIds = new Set(accessibleSubjects.map(s => s.id));
       const allowedSubjectNames = [
         currentTeacher.subject,
         ...(currentTeacher.assignments?.map(a => a.subject) || [])
       ].filter(Boolean).map(s => s.toLowerCase().trim());
 
-      if (allowedSubjectNames.length > 0) {
-        cleanResults = cleanResults.filter(r => {
-          const subTitle = (r.subjectTitle || subTitleMap.get(r.subjectId) || '').toLowerCase().trim();
-          return allowedSubjectNames.some(as => {
-            if (subTitle.includes(as) || as.includes(subTitle)) return true;
-            const keywords = as.split(/[\s&,/()-]+/).map(w => w.trim()).filter(w => w.length >= 3 && !GENERIC_SUBJECT_STOP_WORDS.has(w));
-            return keywords.length > 0 && keywords.some(kw => subTitle.includes(kw));
-          });
+      cleanResults = cleanResults.filter(r => {
+        if (r.subjectId && allowedSubjectIds.has(r.subjectId)) return true;
+        const subTitle = (r.subjectTitle || subTitleMap.get(r.subjectId) || '').toLowerCase().trim();
+        return allowedSubjectNames.some(as => {
+          if (subTitle.includes(as) || as.includes(subTitle)) return true;
+          const keywords = as.split(/[\s&,/()-]+/).map(w => w.trim()).filter(w => w.length >= 3 && !GENERIC_SUBJECT_STOP_WORDS.has(w));
+          return keywords.length > 0 && keywords.some(kw => subTitle.includes(kw));
         });
-      }
+      });
     }
 
     // Filter 5: Pencarian teks bebas
@@ -1377,7 +1419,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         (r.subjectTitle && r.subjectTitle.toLowerCase().includes(q)) ||
         String(r.score).includes(q)
     );
-  }, [results, searchQuery, resultsSubjectFilter, resultsGradeFilter, resultsClassFilter, resultsStatusFilter, allSubjects, subject, students, effectiveSchoolSettings.isolateTeacherDossier, onlyMyAssignedSubjects, currentTeacher]);
+  }, [results, searchQuery, resultsSubjectFilter, resultsGradeFilter, resultsClassFilter, resultsStatusFilter, allSubjects, subject, students, isSuperAdmin, accessibleSubjects, effectiveSchoolSettings.isolateTeacherDossier, onlyMyAssignedSubjects, currentTeacher]);
 
   // Metrik Rangkuman Nilai Terfilter (Realtime School Metrics)
   const filteredMetrics = useMemo(() => {
@@ -1465,18 +1507,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }
   };
 
-  // Daftar mapel yang berhak diakses (Admin & Pengawas: SEMUA mapel; Guru Mapel: HANYA mapel miliknya atau yang baru dibuatnya)
-  const accessibleSubjects = useMemo(() => {
-    const rawAll = allSubjects !== undefined ? allSubjects : (subject?.id ? [subject] : []);
-    const all = rawAll.filter(s => s && s.id && !deletedSubjectIds.includes(s.id));
-
-    if (currentTeacher?.role === 'admin' || currentTeacher?.role === 'pengawas' || !currentTeacher) {
-      return all;
-    }
-
-    return all.filter(s => isSubjectBelongToTeacher(s, currentTeacher, createdSubjectIds));
-  }, [allSubjects, subject, currentTeacher, deletedSubjectIds, createdSubjectIds]);
-
   // Daftar mapel yang ditampilkan pada dropdown filter Database Nilai
   // Jika isolasi aktif & mode kunci mapel aktif: HANYA tampilkan mapel yang diampu oleh guru yang sedang login
   const filterSubjectsForResults = useMemo(() => {
@@ -1489,24 +1519,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   // Hitung total siswa relevan untuk opsi "Semua Mapel" di Database Nilai
   const totalStudentsForResults = useMemo(() => {
     if (!isSuperAdmin && effectiveSchoolSettings.isolateTeacherDossier !== false && onlyMyAssignedSubjects && currentTeacher) {
-      const allowedSubjectIds = new Set(accessibleSubjects.map(s => s.id));
-      const allowedSubjectNames = [
-        currentTeacher.subject,
-        ...(currentTeacher.assignments?.map(a => a.subject) || [])
-      ].filter(Boolean).map(s => s.toLowerCase().trim());
-
-      return results.filter(r => {
-        if (allowedSubjectIds.has(r.subjectId)) return true;
-        const subTitle = (r.subjectTitle || '').toLowerCase().trim();
-        return allowedSubjectNames.some(as => {
-          if (subTitle.includes(as) || as.includes(subTitle)) return true;
-          const keywords = as.split(/[\s&,/()-]+/).map(w => w.trim()).filter(w => w.length >= 3 && !GENERIC_SUBJECT_STOP_WORDS.has(w));
-          return keywords.length > 0 && keywords.some(kw => subTitle.includes(kw));
-        });
-      }).length;
+      return accessibleResults.length;
     }
     return results.length;
-  }, [results, isSuperAdmin, effectiveSchoolSettings.isolateTeacherDossier, onlyMyAssignedSubjects, currentTeacher, accessibleSubjects]);
+  }, [results.length, accessibleResults.length, isSuperAdmin, effectiveSchoolSettings.isolateTeacherDossier, onlyMyAssignedSubjects, currentTeacher]);
 
   // Reset resultsSubjectFilter jika mapel yang dipilih tidak ada di daftar mapel yang dapat diakses
   useEffect(() => {
@@ -2054,17 +2070,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     onCloseAddModal();
   };
 
-  // 100% Real Metric Calculations
-  const avgScore = results.length > 0
-    ? Math.round(results.reduce((acc, curr) => acc + curr.score, 0) / results.length)
+  // 100% Real Metric Calculations (mengikuti isolasi mapel guru aktif; Admin/Pengawas melihat seluruh sekolah)
+  const avgScore = accessibleResults.length > 0
+    ? Math.round(accessibleResults.reduce((acc, curr) => acc + curr.score, 0) / accessibleResults.length)
     : 0;
 
-  const passRate = results.length > 0
-    ? Math.round((results.filter(r => r.score >= 75).length / results.length) * 100)
+  const passRate = accessibleResults.length > 0
+    ? Math.round((accessibleResults.filter(r => r.score >= 75).length / accessibleResults.length) * 100)
     : 0;
 
-  const passedStudentsCount = results.filter(r => r.score >= 75).length;
-  const remedialStudentsCount = results.filter(r => r.score < 75).length;
+  const passedStudentsCount = accessibleResults.filter(r => r.score >= 75).length;
+  const remedialStudentsCount = accessibleResults.filter(r => r.score < 75).length;
 
   // Breakdown Tipe Soal Riil pada Mapel Aktif
   const questionTypeBreakdown = useMemo(() => {
@@ -2078,7 +2094,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   // Sebaran Capaian Rata-Rata per Rombel / Kelas (Real Data)
   const classPerformance = useMemo(() => {
     const map = new Map<string, { total: number; sum: number; passed: number }>();
-    results.forEach(r => {
+    accessibleResults.forEach(r => {
       const cls = r.className?.trim() || 'Umum';
       const curr = map.get(cls) || { total: 0, sum: 0, passed: 0 };
       curr.total += 1;
@@ -2092,11 +2108,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       avgScore: Math.round(data.sum / data.total),
       passRate: Math.round((data.passed / data.total) * 100)
     }));
-  }, [results]);
+  }, [accessibleResults]);
 
   // Sebaran Nilai Riil Siswa (Score Distribution)
   const scoreDistribution = useMemo(() => {
-    const total = results.length;
+    const total = accessibleResults.length;
     if (total === 0) {
       return {
         sangatBaik: { count: 0, pct: 0 },
@@ -2105,17 +2121,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         remedial: { count: 0, pct: 0 }
       };
     }
-    const c1 = results.filter(r => r.score >= 90).length;
-    const c2 = results.filter(r => r.score >= 75 && r.score < 90).length;
-    const c3 = results.filter(r => r.score >= 60 && r.score < 75).length;
-    const c4 = results.filter(r => r.score < 60).length;
+    const c1 = accessibleResults.filter(r => r.score >= 90).length;
+    const c2 = accessibleResults.filter(r => r.score >= 75 && r.score < 90).length;
+    const c3 = accessibleResults.filter(r => r.score >= 60 && r.score < 75).length;
+    const c4 = accessibleResults.filter(r => r.score < 60).length;
     return {
       sangatBaik: { count: c1, pct: Math.round((c1 / total) * 100) },
       baik: { count: c2, pct: Math.round((c2 / total) * 100) },
       cukup: { count: c3, pct: Math.round((c3 / total) * 100) },
       remedial: { count: c4, pct: Math.round((c4 / total) * 100) }
     };
-  }, [results]);
+  }, [accessibleResults]);
 
   // Helper mem-parsing string tanggal waktu selesai pengerjaan siswa
   const parseSubmittedDate = (str?: string): Date => {
@@ -2167,7 +2183,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
     // Hitung peserta ujian riil per hari (Senin s/d Sabtu) dari riwayat submissions
     const takersCount = [0, 0, 0, 0, 0, 0];
-    results.forEach(r => {
+    accessibleResults.forEach(r => {
       let dayIdx = 0;
       if (r.submittedAt) {
         const d = parseSubmittedDate(r.submittedAt);
@@ -2205,7 +2221,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       stats,
       maxVal: calculatedMax
     };
-  }, [results, accessibleSubjects, subject, language]);
+  }, [accessibleResults, accessibleSubjects, subject, language]);
 
   // Data Rekapitulasi Pelaksanaan Ujian (Bulanan) - Terhubung 100% Data Riil Database
   const monthlyExamStats = useMemo(() => {
@@ -2216,7 +2232,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
     // Hitung peserta ujian (takers) riil per bulan berdasarkan data riil results
     const takersCount = new Array(12).fill(0);
-    results.forEach(r => {
+    accessibleResults.forEach(r => {
       let mIdx = currentMonth;
       if (r.submittedAt) {
         const parts = r.submittedAt.split(/[/.-]/);
@@ -2256,7 +2272,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       stats,
       maxVal: calculatedMax
     };
-  }, [results, accessibleSubjects, subject, language]);
+  }, [accessibleResults, accessibleSubjects, subject, language]);
 
   // Data statistik periode aktif yang ditampilkan (Harian atau Bulanan)
   const activePeriodStats = examPeriodMode === 'daily' ? dailyExamStats : monthlyExamStats;
@@ -2269,7 +2285,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
     return list.map(cls => {
       const clsStudents = (students || []).filter(s => s.className === cls);
-      const clsResults = results.filter(r => {
+      const clsResults = accessibleResults.filter(r => {
         const studentCls = resolveStudentSingleClass(r.studentName, r.className, students);
         return studentCls === cls;
       });
@@ -2291,12 +2307,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         passRate
       };
     });
-  }, [students, results, studentClasses]);
+  }, [students, accessibleResults, studentClasses]);
 
   // Pemeringkatan Siswa & Analisis Kebutuhan Remedial
   const rankedResults = useMemo(() => {
-    return [...results].sort((a, b) => (b.score || 0) - (a.score || 0));
-  }, [results]);
+    return [...accessibleResults].sort((a, b) => (b.score || 0) - (a.score || 0));
+  }, [accessibleResults]);
 
   const topStudents = useMemo(() => rankedResults.slice(0, 10), [rankedResults]);
   const remedialStudents = useMemo(() => rankedResults.filter(r => (r.score || 0) < 75), [rankedResults]);
@@ -2465,9 +2481,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       { range: '95-100', label: '95 - 100 (Sempurna)', min: 95, max: 100, color: '#06b6d4' }
     ];
 
-    const total = results.length;
+    const total = accessibleResults.length;
     return buckets.map(b => {
-      const count = results.filter(r => (r.score || 0) >= b.min && (r.score || 0) <= b.max).length;
+      const count = accessibleResults.filter(r => (r.score || 0) >= b.min && (r.score || 0) <= b.max).length;
       const pct = total > 0 ? Math.round((count / total) * 100) : 0;
       return {
         ...b,
@@ -2475,7 +2491,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         pct
       };
     });
-  }, [results]);
+  }, [accessibleResults]);
 
   // Perhitungan Data Points untuk Kurva Naik-Turun Interaktif Menu Statistik
   const statsChartData = useMemo(() => {
@@ -2898,7 +2914,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     {passRate}% <span className="text-sm font-normal text-slate-500">{t.metricPassRate}</span>
                   </h3>
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                    {results.length > 0 ? (
+                    {accessibleResults.length > 0 ? (
                       <>
                         <span className="text-emerald-600 dark:text-emerald-400 font-bold">{passedStudentsCount} Tuntas</span>
                         <span>•</span>
@@ -2951,10 +2967,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     {t.metricActiveStudentsTitle}
                   </span>
                   <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
-                    {results.length} <span className="text-sm font-normal text-slate-500">/ {students?.length || 0} Siswa</span>
+                    {accessibleResults.length} <span className="text-sm font-normal text-slate-500">/ {students?.length || 0} Siswa</span>
                   </h3>
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                    {results.length > 0 ? (
+                    {accessibleResults.length > 0 ? (
                       <span className="text-emerald-600 dark:text-emerald-400 font-bold">Rata-Rata Nilai: {avgScore}</span>
                     ) : (
                       <span className="text-slate-400">Partisipasi Ujian: 0%</span>
@@ -2971,13 +2987,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 <div className="flex justify-between text-[11px] text-slate-400">
                   <span>Partisipasi Siswa</span>
                   <span className="font-semibold text-slate-700 dark:text-slate-300">
-                    {students && students.length > 0 ? Math.round((results.length / students.length) * 100) : 0}%
+                    {students && students.length > 0 ? Math.min(100, Math.round((accessibleResults.length / students.length) * 100)) : 0}%
                   </span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                   <div
                     style={{
-                      width: `${students && students.length > 0 ? Math.min(100, (results.length / students.length) * 100) : 0}%`
+                      width: `${students && students.length > 0 ? Math.min(100, (accessibleResults.length / students.length) * 100) : 0}%`
                     }}
                     className="h-full rounded-full bg-orange-500 transition-all duration-500"
                   ></div>
@@ -3330,7 +3346,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     Rata-Rata Capaian & Sebaran Nilai Siswa per Kelas
                   </h4>
                   <p className="text-xs text-slate-400 dark:text-slate-500">
-                    Capaian riil siswa berdasarkan hasil ujian yang telah diserahkan ({results.length} Siswa, {passRate}% Memenuhi KKM)
+                    Capaian riil siswa berdasarkan hasil ujian yang telah diserahkan ({accessibleResults.length} Siswa, {passRate}% Memenuhi KKM)
                   </p>
                 </div>
                 <span className="text-xs font-bold px-3 py-1 rounded-xl bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
@@ -3392,7 +3408,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 </span>
               </div>
               <h4 className="text-2xl font-bold text-slate-900 dark:text-white">{avgScore} Poin</h4>
-              <p className="text-xs text-slate-500">{results.length} lembar ujian terkumpul • KKM 75</p>
+              <p className="text-xs text-slate-500">{accessibleResults.length} lembar ujian terkumpul • KKM 75</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1 hover:border-emerald-300 dark:hover:border-emerald-700 transition">
@@ -3414,10 +3430,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 </span>
               </div>
               <h4 className="text-2xl font-bold text-sky-600 dark:text-sky-400">
-                {results.length} / {students?.length || 0} Siswa
+                {accessibleResults.length} / {students?.length || 0} Siswa
               </h4>
               <p className="text-xs text-slate-500">
-                {students && students.length > 0 ? Math.round((results.length / students.length) * 100) : 0}% siswa telah mengikuti
+                {students && students.length > 0 ? Math.min(100, Math.round((accessibleResults.length / students.length) * 100)) : 0}% siswa telah mengikuti
               </p>
             </div>
 
@@ -3429,10 +3445,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 </span>
               </div>
               <h4 className="text-2xl font-bold text-slate-900 dark:text-white">
-                {results.filter(r => r.violationCount === 0).length} Siswa Tertib
+                {accessibleResults.filter(r => r.violationCount === 0).length} Siswa Tertib
               </h4>
               <p className="text-xs text-rose-500 font-semibold">
-                {results.filter(r => r.violationCount > 0).length} siswa terdeteksi alih jendela
+                {accessibleResults.filter(r => r.violationCount > 0).length} siswa terdeteksi alih jendela
               </p>
             </div>
           </div>
@@ -6873,7 +6889,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {currentNav === 'students' && (
         <StudentManagement
           students={students}
-          results={results}
+          results={accessibleResults}
+          subjects={accessibleSubjects}
           onAddStudent={onAddStudent}
           onUpdateStudent={onUpdateStudent}
           onDeleteStudent={onDeleteStudent}

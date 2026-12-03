@@ -4524,8 +4524,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <div className="p-4 bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 flex-wrap">
             {/* Indikator Isolasi Akun Guru */}
             {effectiveSchoolSettings.isolateTeacherDossier && currentTeacher && currentTeacher.role === 'guru_mapel' && (
-              <div className="w-full flex items-center justify-between p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 text-xs mb-1">
-                <div className="flex items-center gap-2 flex-wrap">
+              <div className="w-full flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 text-xs mb-1">
+                <div className="flex items-center gap-2 flex-wrap min-w-0">
                   <Lock className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
                   <span className="text-violet-800 dark:text-violet-300 font-medium">
                     Mode Guru: <strong>{currentTeacher.name}</strong> ({currentTeacher.subject}) • {onlyMyAssignedSubjects ? 'Hanya Menampilkan Nilai Mapel Anda' : 'Menampilkan Semua Mapel Sekolah'}
@@ -4534,21 +4534,21 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setOnlyMyAssignedSubjects(prev => !prev)}
-                  className="text-violet-700 dark:text-violet-300 font-bold hover:underline text-[11px] cursor-pointer px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-800 shadow-2xs"
+                  className="text-violet-700 dark:text-violet-300 font-bold hover:underline text-[11px] cursor-pointer px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-800 shadow-2xs shrink-0"
                 >
                   {onlyMyAssignedSubjects ? 'Lihat Semua Mapel' : 'Kunci ke Mapel Saya Saja'}
                 </button>
               </div>
             )}
 
-            <div className="flex items-center gap-2.5 flex-wrap flex-1">
+            <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0 w-full">
               {/* Filter 1: Mata Pelajaran / Paket Ujian */}
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs shadow-2xs">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs shadow-2xs max-w-full min-w-0 w-full sm:w-auto">
                 <BookOpen className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
                 <select
                   value={resultsSubjectFilter}
                   onChange={e => setResultsSubjectFilter(e.target.value)}
-                  className="bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1 [color-scheme:light] dark:[color-scheme:dark] [&>option]:bg-white [&>option]:text-slate-900 [&>option]:dark:bg-slate-900 [&>option]:dark:text-slate-100"
+                  className="bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1 min-w-0 max-w-full flex-1 [color-scheme:light] dark:[color-scheme:dark] [&>option]:bg-white [&>option]:text-slate-900 [&>option]:dark:bg-slate-900 [&>option]:dark:text-slate-100"
                 >
                   <option value="ALL">
                     {!isSuperAdmin && onlyMyAssignedSubjects && effectiveSchoolSettings.isolateTeacherDossier !== false
@@ -6738,7 +6738,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                           )}
                         </div>
                         <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
-                          <span>ID Paket: <code className="font-mono text-[11px]">{subItem.id}</code></span>
+                          <span className="break-all">ID Paket: <code className="font-mono text-[11px]">{subItem.id}</code></span>
                           {subItem.examDate && (
                             <span>• Tanggal Ujian: <strong className="text-slate-700 dark:text-slate-300 font-mono">{subItem.examDate}</strong></span>
                           )}
@@ -6747,13 +6747,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     </div>
 
                     {/* Toggle Sakelar Status Ujian */}
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center justify-between sm:justify-start gap-3 min-w-0">
                       <span className={`text-xs font-semibold ${subItem.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
                         {subItem.isActive ? 'Status: Aktif (Siswa Bisa Ujian)' : 'Status: Non-Aktif (Terkunci)'}
                       </span>
                       <button
                         onClick={() => onUpdateSubject({ ...subItem, isActive: !subItem.isActive })}
-                        className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
+                        className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
                           subItem.isActive ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
                         }`}
                         title="Klik untuk ubah status aktif/non-aktif ujian"
@@ -6955,8 +6955,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   Pantau aktivitas pengerjaan, deteksi kecurangan (berpindah tab/layar terbelah), dan kendalikan sesi siswa secara langsung dari meja pengawas.
                 </p>
                 <div className="pt-1.5 flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800 text-[11px] text-violet-800 dark:text-violet-200">
-                    <Lock className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                  <div className="inline-flex flex-wrap items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800 text-[11px] text-violet-800 dark:text-violet-200 max-w-full">
+                    <Lock className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
                     <span>Password Keluar HP Siswa:</span>
                     <strong className="font-mono font-bold text-violet-950 dark:text-white bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-violet-200 dark:border-violet-700">
                       {effectiveSchoolSettings.examExitPassword || 'palembang58'}
@@ -6967,13 +6967,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               </div>
 
               {/* FILTER MAPEL & KELAS */}
-              <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
-                <div className="flex items-center gap-1.5">
-                  <Filter className="w-4 h-4 text-slate-400" />
+              <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center w-full sm:w-auto min-w-0">
+                <div className="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
+                  <Filter className="w-4 h-4 text-slate-400 shrink-0" />
                   <select
                     value={monitoringFilterSubId}
                     onChange={e => setMonitoringFilterSubId(e.target.value)}
-                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer [color-scheme:light] dark:[color-scheme:dark] [&>option]:bg-white [&>option]:text-slate-900 [&>option]:dark:bg-slate-900 [&>option]:dark:text-slate-100"
+                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer min-w-0 max-w-full flex-1 sm:flex-initial [color-scheme:light] dark:[color-scheme:dark] [&>option]:bg-white [&>option]:text-slate-900 [&>option]:dark:bg-slate-900 [&>option]:dark:text-slate-100"
                   >
                     <option value="ALL">Semua Paket Ujian</option>
                     {accessibleSubjects.map(s => (
@@ -6984,12 +6984,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   </select>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <Users className="w-4 h-4 text-slate-400" />
+                <div className="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
+                  <Users className="w-4 h-4 text-slate-400 shrink-0" />
                   <select
                     value={monitoringFilterClass}
                     onChange={e => setMonitoringFilterClass(e.target.value)}
-                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer [color-scheme:light] dark:[color-scheme:dark] [&>option]:bg-white [&>option]:text-slate-900 [&>option]:dark:bg-slate-900 [&>option]:dark:text-slate-100"
+                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer min-w-0 max-w-full flex-1 sm:flex-initial [color-scheme:light] dark:[color-scheme:dark] [&>option]:bg-white [&>option]:text-slate-900 [&>option]:dark:bg-slate-900 [&>option]:dark:text-slate-100"
                   >
                     <option value="ALL">Semua Kelas / Rombel</option>
                     {monitoringClasses.map(cls => (

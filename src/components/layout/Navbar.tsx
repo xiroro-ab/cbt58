@@ -298,11 +298,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Toggle Language ID / EN */}
         <button
           onClick={toggleLanguage}
-          className="flex items-center justify-center gap-1 sm:gap-1.5 h-9 px-1.5 sm:h-auto sm:px-3 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-violet-600 hover:border-violet-500 transition shadow-xs cursor-pointer shrink-0"
+          className="flex items-center justify-center gap-1 sm:gap-1.5 h-9 px-1.5 sm:h-auto sm:px-3 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-violet-600 hover:border-violet-500 transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap"
           title={t.switchLanguage}
         >
           <Languages className="hidden sm:block w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
-          <span className="inline-flex items-center gap-1 sm:gap-1.5">
+          {/* Khusus di HP / Tablet: Tampilkan emoji bendera bawaan OS */}
+          <span className="inline md:hidden">{language === 'id' ? 'ID 🇮🇩' : 'EN 🇬🇧'}</span>
+          {/* Khusus di PC / Laptop: Tampilkan icon bendera SVG murni karena Windows tidak support emoji bendera */}
+          <span className="hidden md:inline-flex items-center gap-1.5">
             {language === 'id' ? <IndonesiaFlagIcon /> : <UKFlagIcon />}
             <span>{language === 'id' ? 'ID' : 'EN'}</span>
           </span>

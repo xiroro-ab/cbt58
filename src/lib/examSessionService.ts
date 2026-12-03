@@ -111,7 +111,8 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
   try {
     let resQuery = supabase
       .from('exam_results')
-      .select('subject_id, student_name, class_name');
+      .select('subject_id, student_name, class_name')
+      .order('submitted_at', { ascending: false });
     if (subjectId) {
       resQuery = resQuery.eq('subject_id', subjectId);
     }
@@ -188,9 +189,14 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
         try {
           const parsed = JSON.parse(row.message || '{}');
           if (parsed.locked) {
+            const cleanSub = (row.subject_id || '').toLowerCase().trim();
             const cleanName = (row.student_name || '').toLowerCase().trim();
             const cleanClass = (parsed.className || '').toLowerCase().trim();
-            if (submittedSet.has(cleanName) || (cleanClass && submittedSet.has(`${cleanName}|${cleanClass}`))) {
+            if (
+              parsed.command === 'FORCE_FINISH' ||
+              submittedSet.has(`${cleanSub}|${cleanName}`) ||
+              (cleanClass && submittedSet.has(`${cleanSub}|${cleanName}|${cleanClass}`))
+            ) {
               continue;
             }
             const existingIdx = activeSessions.findIndex(

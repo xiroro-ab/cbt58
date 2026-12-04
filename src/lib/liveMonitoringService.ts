@@ -342,8 +342,8 @@ export function reportStudentSession(session: ExamSession, forceDbWrite = false)
   const includeAnswers = lastAnswersSent.get(key) !== answersJson;
 
   // Throttle detak jantung: jika forceDbWrite atau status blocked, kirim segera.
-  // Untuk heartbeat rutin dan perubahan jawaban, berikan throttle minimal 4 detik agar tidak membanjiri server
-  if (!forceDbWrite && session.status !== 'blocked' && now - lastWrite < 4000) return;
+  // Untuk heartbeat rutin dan perubahan jawaban, berikan throttle minimal 8 detik agar tidak membanjiri server.
+  if (!forceDbWrite && session.status !== 'blocked' && now - lastWrite < 8000) return;
 
   lastDbHeartbeat.set(key, now);
   if (includeAnswers) lastAnswersSent.set(key, answersJson);

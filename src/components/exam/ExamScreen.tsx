@@ -477,8 +477,8 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     }, typeof focusState === 'boolean');
   }, [studentName, subject.id, studentActualClass, questions.length]);
 
-  // 2. LIVE MONITORING HEARTBEAT (30-40 DETIK + JITTER - OPTIMIZED FOR 300 STUDENTS ON FREE TIER)
-  // Jitter dan interval 30-40 detik memastikan beban database tetap sangat rendah (< 10 req/detik)
+  // 2. LIVE MONITORING HEARTBEAT (45-60 DETIK + JITTER - OPTIMIZED FOR 300 STUDENTS ON FREE TIER)
+  // Jitter dan interval 45-60 detik memastikan beban database tetap rendah tanpa menghilangkan status live.
   useEffect(() => {
     if (isExamCompleted) return;
 
@@ -488,7 +488,7 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     const tick = () => {
       if (stopped) return;
       sendDirectHeartbeat();
-      const nextDelay = 30000 + Math.floor(Math.random() * 10000);
+      const nextDelay = 45000 + Math.floor(Math.random() * 15000);
       timer = setTimeout(tick, nextDelay);
     };
 
@@ -854,8 +854,8 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
 
     const scheduleNextCheck = () => {
       if (stopped || isCompletedRef.current) return;
-      // Gunakan interval 45-60 detik dengan jitter acak agar 300 siswa tidak membebani server database gratis
-      const delay = 45000 + Math.floor(Math.random() * 15000);
+      // Gunakan interval 60-90 detik dengan jitter acak agar 300 siswa tidak membebani server database gratis
+      const delay = 60000 + Math.floor(Math.random() * 30000);
       pollTimer = setTimeout(async () => {
         await checkProctorCompletion();
         scheduleNextCheck();
@@ -1429,11 +1429,11 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
     checkCloudBroadcasts();
 
     // D. Polling berkala sebagai satu-satunya jalur pengumuman lintas perangkat.
-    // Jeda 30-45 detik + lewati saat tab tersembunyi agar 300 siswa tidak membanjiri Supabase.
+    // Jeda 45-60 detik + lewati saat tab tersembunyi agar 300 siswa tidak membanjiri Supabase.
     const pollInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       checkCloudBroadcasts();
-    }, 30000 + Math.floor(Math.random() * 15000));
+    }, 45000 + Math.floor(Math.random() * 15000));
 
     return () => {
       unsubAnnouncements();

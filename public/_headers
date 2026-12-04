@@ -1,0 +1,10 @@
+/_next/static/*
+  Cache-Control: public,max-age=31536000,immutable
+
+/cbt-smpn58.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="cbt-smpn58.apk"
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0
+  Pragma: no-cache
+  Expires: 0

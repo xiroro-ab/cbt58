@@ -1428,10 +1428,12 @@ export const ExamScreen: React.FC<ExamScreenProps> = ({
 
     checkCloudBroadcasts();
 
-    // D. Polling berkala (15 detik) sebagai satu-satunya jalur pengumuman lintas perangkat.
+    // D. Polling berkala sebagai satu-satunya jalur pengumuman lintas perangkat.
+    // Jeda 30-45 detik + lewati saat tab tersembunyi agar 300 siswa tidak membanjiri Supabase.
     const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       checkCloudBroadcasts();
-    }, 15000);
+    }, 30000 + Math.floor(Math.random() * 15000));
 
     return () => {
       unsubAnnouncements();

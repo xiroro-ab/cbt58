@@ -78,7 +78,7 @@ export function calculateSingleQuestionScore(
         const pointsPerItem = maxPoints / correctSet.size;
         let currentScore = 0;
 
-        userArr.forEach(ans => {
+        new Set(userArr).forEach(ans => {
           if (correctSet.has(ans)) {
             currentScore += pointsPerItem; // Opsi tepat (+ poin)
           } else {
@@ -98,9 +98,11 @@ export function calculateSingleQuestionScore(
         if (validOptions.length === 0) return 0;
 
         let matchedPairs = 0;
+        const seen = new Set<string>();
         userAnswer.forEach((ans: any) => {
           const letter = ans?.questionItem;
-          if (letter && typeof letter === 'string') {
+          if (letter && typeof letter === 'string' && !seen.has(letter)) {
+            seen.add(letter);
             const index = letter.charCodeAt(0) - 65;
             const target = validOptions[index];
             if (target && target.a) {
@@ -111,7 +113,7 @@ export function calculateSingleQuestionScore(
           }
         });
 
-        return (matchedPairs / validOptions.length) * maxPoints;
+        return Math.min((matchedPairs / validOptions.length) * maxPoints, maxPoints);
       }
 
       // 5. Isian Singkat (Cocok dengan salah satu variasi kunci)

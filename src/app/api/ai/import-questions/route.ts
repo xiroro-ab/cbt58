@@ -200,7 +200,7 @@ WAJIB: Hasilkan HANYA kode JSON murni tanpa pengantar obrolan, tanpa blok markdo
     // 1. Model yang diminta pengguna
     // 2. Jika GURU MEMASUKKAN MODEL MANUAL: HANYA gunakan model tersebut (tidak boleh fallback ke model lain)
     const userSpecifiedModel = clientModel?.trim();
-    const defaultModel = process.env.NEXT_PUBLIC_GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const defaultModel = process.env.NEXT_PUBLIC_GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-3.5-flash';
     const primaryModel = (userSpecifiedModel || defaultModel).replace(/^models\//i, '').trim();
 
     // HANYA gunakan fallback jika guru TIDAK menentukan model sendiri (default website)
@@ -208,9 +208,8 @@ WAJIB: Hasilkan HANYA kode JSON murni tanpa pengantar obrolan, tanpa blok markdo
       ? [primaryModel]
       : Array.from(new Set([
           primaryModel,
-          'gemini-2.5-flash',
-          'gemini-2.0-flash',
-          'gemini-1.5-flash'
+          'gemini-3.5-flash',
+          'gemini-3.5-flash-lite'
         ]));
 
     let rawOutputText = '';
@@ -294,7 +293,7 @@ WAJIB: Hasilkan HANYA kode JSON murni tanpa pengantar obrolan, tanpa blok markdo
       if (isHighDemand) {
         helpfulMsg = `Server Google Gemini saat ini sedang mengalami lonjakan antrean (High Demand/Overloaded 503/429) untuk model "${primaryModel}". Solusi Cepat: Silakan gunakan tombol "Ekstrak Instan JSON / Naskah" atau upload naskah ke gemini.google.com secara gratis tanpa batasan.`;
       } else if (lastErrorStatus === 404 || lastErrorMsg.toLowerCase().includes('not found')) {
-        helpfulMsg = `Model Gemini "${primaryModel}" tidak ditemukan di Google AI Studio (API v1beta) atau belum didukung. Tips: Pastikan nama model sesuai yang terdaftar di Google AI Studio (misal: gemini-2.5-flash, gemini-2.0-flash, gemini-1.5-flash), atau gunakan tombol "Ekstrak Instan" tanpa memerlukan API.`;
+        helpfulMsg = `Model Gemini "${primaryModel}" tidak ditemukan di Google AI Studio (API v1beta) atau belum didukung. Tips: Pastikan nama model sesuai yang terdaftar di Google AI Studio (misal: gemini-3.5-flash, gemini-3.5-flash-lite), atau gunakan tombol "Ekstrak Instan" tanpa memerlukan API.`;
       }
 
       console.error('Gemini Import API Final Error:', helpfulMsg, lastErrorJson);

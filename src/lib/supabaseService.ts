@@ -1520,14 +1520,13 @@ export async function fetchSubjectByToken(token: string): Promise<Subject | null
       return {
         id: d.id,
         title: d.title,
-        className: d.class_name,
+        className: d.class_target,
         durationMinutes: d.duration_minutes,
         violationLimit: d.violation_limit,
         scoringRules: d.scoring_rules || {},
         token: d.token,
         isActive: d.is_active,
-        scheduleStart: d.schedule_start,
-        examDate: d.exam_date
+        examDate: d.scoring_rules?._examDate || (d.created_at ? d.created_at.split('T')[0] : '')
       };
     }
   } catch (err) {

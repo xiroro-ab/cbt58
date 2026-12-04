@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
 
     // Sanitasi nama model yang dipilih guru (bersihkan spasi dan prefix 'models/' jika ada)
     const userSpecifiedModel = clientModel?.trim();
-    const defaultModel = process.env.NEXT_PUBLIC_GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const defaultModel = process.env.NEXT_PUBLIC_GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-3.5-flash';
     const primaryModel = (userSpecifiedModel || defaultModel).replace(/^models\//i, '').trim();
 
     // JIKA GURU MEMASUKKAN MODEL MANUAL:
@@ -104,9 +104,8 @@ export async function POST(req: NextRequest) {
       ? [primaryModel]
       : Array.from(new Set([
           primaryModel,
-          'gemini-2.5-flash',
-          'gemini-2.0-flash',
-          'gemini-1.5-flash'
+          'gemini-3.5-flash',
+          'gemini-3.5-flash-lite'
         ]));
 
     let rawOutputText = '';
@@ -177,7 +176,7 @@ export async function POST(req: NextRequest) {
       if (isHighDemand) {
         friendlyMsg = `Server Google Gemini saat ini sedang mengalami lonjakan antrean (High Demand 503 / 429) untuk model "${primaryModel}". Solusi: Coba beberapa saat lagi atau gunakan tombol "Salin Prompt AI" lalu tempel ke gemini.google.com secara gratis tanpa batasan API.`;
       } else if (lastErrorStatus === 404 || lastErrorMsg.toLowerCase().includes('not found')) {
-        friendlyMsg = `Model Gemini "${primaryModel}" tidak ditemukan di Google AI Studio (API v1beta) atau belum didukung. Tips: Pastikan nama model sesuai yang terdaftar di Google AI Studio (misal: gemini-2.5-flash, gemini-2.0-flash, gemini-1.5-flash).`;
+        friendlyMsg = `Model Gemini "${primaryModel}" tidak ditemukan di Google AI Studio (API v1beta) atau belum didukung. Tips: Pastikan nama model sesuai yang terdaftar di Google AI Studio (misal: gemini-3.5-flash, gemini-3.5-flash-lite).`;
       }
 
       return NextResponse.json(

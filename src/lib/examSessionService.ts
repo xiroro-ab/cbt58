@@ -109,12 +109,20 @@ export async function fetchActiveExamSessions(subjectId?: string): Promise<ExamS
   // TIDAK BOLEH muncul lagi di Live Monitoring mapel tersebut.
   const submittedSet = new Set<string>();
   try {
+    const resultSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const activeSubjectIds = Array.from(new Set(
+      data.map((row: any) => row.subject_id).filter(Boolean)
+    ));
     let resQuery = supabase
       .from('exam_results')
       .select('subject_id, student_name, class_name')
-      .order('submitted_at', { ascending: false });
+      .gte('submitted_at', resultSince)
+      .order('submitted_at', { ascending: false })
+      .limit(2000);
     if (subjectId) {
       resQuery = resQuery.eq('subject_id', subjectId);
+    } else if (activeSubjectIds.length > 0) {
+      resQuery = resQuery.in('subject_id', activeSubjectIds.slice(0, 50));
     }
     const { data: resData } = await resQuery;
     if (resData) {

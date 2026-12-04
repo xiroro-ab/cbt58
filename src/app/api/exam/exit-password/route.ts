@@ -12,8 +12,7 @@ export async function GET(req: NextRequest) {
       timestamp: Date.now()
     }, {
       headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        'Access-Control-Allow-Origin': '*'
+        'Cache-Control': 'no-store, no-cache, must-revalidate'
       }
     });
   } catch (err: any) {

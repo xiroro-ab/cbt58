@@ -43,7 +43,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
 
   const apkDownloadUrl = typeof window !== 'undefined' 
     ? `${window.location.origin}/cbt-smpn58.apk`
-    : 'https://cbt58.vercel.app/cbt-smpn58.apk';
+    : 'https://cbt.smpn58.workers.dev/cbt-smpn58.apk';
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(apkDownloadUrl);
@@ -102,7 +102,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                   Aplikasi CBT SMPN 58 Android
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 dark:bg-violet-900/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-700">
-                  v3.1 Resmi
+                  v3.2 Resmi
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700">
                   Anti-Curang OS-Level
@@ -134,15 +134,15 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                   Paket Pemasangan Resmi (APK)
                 </p>
                 <h4 className="text-lg font-extrabold tracking-tight">
-                  ExamBrowser SMPN 58 (v3.1)
+                  ExamBrowser SMPN 58 (v3.2)
                 </h4>
                 <p className="text-xs text-violet-100/90 max-w-sm">
-                  Kompatibel dengan semua HP Android (Android 7.0 s/d Android 14+). Cukup 1 klik kunci layar langsung ujian.
+                  Kompatibel dengan semua HP Android (Android 7.0 s/d Android 14+). Dilengkapi auto-deteksi server cadangan &amp; 1 klik kunci layar.
                 </p>
                 <div className="flex items-center justify-center sm:justify-start gap-3 pt-1 text-[11px] text-violet-200 font-mono">
-                  <span>Ukuran: ~6.3 MB</span>
+                  <span>Ukuran: ~6.0 MB</span>
                   <span>•</span>
-                  <span>Update: November 2026</span>
+                  <span>Update: Desember 2026</span>
                 </div>
               </div>
 
@@ -162,7 +162,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                   ) : (
                     <>
                       <Download className="w-4 h-4 stroke-[2.5]" />
-                      <span>Unduh File APK (~7.3 MB)</span>
+                      <span>Unduh File APK (~6.0 MB)</span>
                     </>
                   )}
                 </button>

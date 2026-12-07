@@ -2003,37 +2003,59 @@ export async function clearAllNotificationsFromSupabase(subjectId?: string): Pro
 }
 
 /**
- * Mengambil daftar seluruh siswa dari Supabase (fallback ke initialStudents 301 siswa)
+ * Mengambil daftar seluruh siswa dari Supabase (dengan 1x retry otomatis sebelum fallback)
  */
-export async function fetchStudents(): Promise<Student[]> {
-  try {
-    const { data, error } = await supabase
-      .from('students')
-      .select('*')
-      .order('name', { ascending: true });
+export async function fetchStudents(options?: { fallback?: boolean }): Promise<Student[]> {
+  const allowFallback = options?.fallback !== false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data, error } = await supabase
+        .from('students')
+        .select('*')
+        .order('name', { ascending: true });
 
-    if (error || !data || data.length === 0) {
-      return initialStudents;
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return data.map(s => ({
+          id: s.id,
+          nisn: s.nisn,
+          name: s.name,
+          gender: s.gender || 'Laki-Laki',
+          className: s.class_name,
+          createdAt: s.created_at
+        }));
+      }
+      if (attempt === 0) {
+        await new Promise(resolve => setTimeout(resolve, 600));
+      }
+    } catch (err) {
+      if (attempt === 0) {
+        await new Promise(resolve => setTimeout(resolve, 600));
+      } else {
+        console.warn('Error fetchStudents from Supabase:', err);
+      }
     }
-
-    return data.map(s => ({
-      id: s.id,
-      nisn: s.nisn,
-      name: s.name,
-      gender: s.gender || 'Laki-Laki',
-      className: s.class_name,
-      createdAt: s.created_at
-    }));
-  } catch (err) {
-    console.warn('Error fetchStudents from Supabase, using initialStudents:', err);
-    return initialStudents;
   }
+  return allowFallback ? initialStudents : [];
+}
+
+export interface StudentWriteResult {
+  ok: boolean;
+  error?: string;
+}
+
+function formatStudentWriteError(error: { code?: string; message?: string } | null): string {
+  if (!error) return 'Gagal menyimpan data siswa ke server.';
+  const msg = (error.message || '').toLowerCase();
+  if (error.code === '23505' || msg.includes('duplicate') || msg.includes('unique')) {
+    return 'NISN sudah dipakai siswa lain. Gunakan NISN lain atau kosongkan agar dibuat otomatis.';
+  }
+  return error.message || 'Gagal menyimpan data siswa ke server.';
 }
 
 /**
  * Menyimpan satu siswa baru ke Supabase
  */
-export async function insertStudent(s: Student): Promise<boolean> {
+export async function insertStudent(s: Student): Promise<StudentWriteResult> {
   try {
     const fallbackId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : undefined;
     const { error } = await supabase.from('students').insert({
@@ -2045,12 +2067,12 @@ export async function insertStudent(s: Student): Promise<boolean> {
     });
     if (error) {
       console.warn('Gagal insertStudent ke Supabase:', error.message);
-      return false;
+      return { ok: false, error: formatStudentWriteError(error) };
     }
-    return true;
+    return { ok: true };
   } catch (err) {
     console.error('Exception insertStudent:', err);
-    return false;
+    return { ok: false, error: 'Gagal terhubung ke server Supabase. Periksa koneksi internet Anda.' };
   }
 }
 
@@ -2085,7 +2107,7 @@ export async function bulkInsertStudents(studentsList: Student[]): Promise<boole
 /**
  * Memperbarui data siswa di Supabase
  */
-export async function updateStudentInSupabase(s: Student): Promise<boolean> {
+export async function updateStudentInSupabase(s: Student): Promise<StudentWriteResult> {
   try {
     const { error } = await supabase
       .from('students')
@@ -2099,12 +2121,12 @@ export async function updateStudentInSupabase(s: Student): Promise<boolean> {
 
     if (error) {
       console.warn('Gagal updateStudentInSupabase:', error.message);
-      return false;
+      return { ok: false, error: formatStudentWriteError(error) };
     }
-    return true;
+    return { ok: true };
   } catch (err) {
     console.error('Exception updateStudentInSupabase:', err);
-    return false;
+    return { ok: false, error: 'Gagal terhubung ke server Supabase. Periksa koneksi internet Anda.' };
   }
 }
 

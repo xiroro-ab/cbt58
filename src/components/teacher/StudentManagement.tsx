@@ -27,8 +27,8 @@ interface StudentManagementProps {
   students: Student[];
   results: ExamResult[];
   subjects?: Subject[];
-  onAddStudent: (s: Student) => void;
-  onUpdateStudent: (s: Student) => void;
+  onAddStudent: (s: Student) => Promise<{ ok: boolean; error?: string }> | void;
+  onUpdateStudent: (s: Student) => Promise<{ ok: boolean; error?: string }> | void;
   onDeleteStudent: (studentId: string) => void;
   onBulkInsertStudents: (studentsList: Student[]) => void;
   onBulkDeleteStudents: (studentIds: string[]) => void;
@@ -70,6 +70,8 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
   const [formName, setFormName] = useState('');
   const [formGender, setFormGender] = useState<'Laki-Laki' | 'Perempuan'>('Laki-Laki');
   const [formClass, setFormClass] = useState('VII.1');
+  const [formError, setFormError] = useState('');
+  const [isSavingStudent, setIsSavingStudent] = useState(false);
 
   // Import Modal State
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -175,6 +177,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
     setFormName('');
     setFormGender('Laki-Laki');
     setFormClass(classList[0] || 'VII.1');
+    setFormError('');
     setIsFormModalOpen(true);
   };
 
@@ -185,33 +188,65 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
     setFormName(s.name);
     setFormGender(formatStudentGender(s.gender));
     setFormClass(s.className || 'VII.1');
+    setFormError('');
     setIsFormModalOpen(true);
   };
 
-  // Save Single Student Form
-  const handleSaveStudent = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formNisn.trim() || !formName.trim()) return;
+  // Buat NISN sementara yang unik jika guru mengosongkan atau mengisi '-', '--', '0', dsb.
+  const normalizeStudentNisn = (raw: string): string => {
+    const trimmed = raw.trim();
+    const isPlaceholder = !trimmed || /^[-–—_.\s0]+$/.test(trimmed);
+    if (!isPlaceholder) return trimmed;
+    const existing = new Set(students.map(s => s.nisn.trim().toLowerCase()));
+    let candidate = `TMP-${Date.now().toString().slice(-6)}`;
+    let suffix = 1;
+    while (existing.has(candidate.toLowerCase())) {
+      candidate = `TMP-${Date.now().toString().slice(-6)}-${suffix++}`;
+    }
+    return candidate;
+  };
 
-    if (editingStudent) {
-      onUpdateStudent({
-        ...editingStudent,
-        nisn: formNisn.trim(),
-        name: formName.trim(),
-        gender: formGender,
-        className: formClass
-      });
-    } else {
-      onAddStudent({
-        id: `std-${Date.now()}`,
-        nisn: formNisn.trim(),
-        name: formName.trim().toUpperCase(),
-        gender: formGender,
-        className: formClass
-      });
+  // Save Single Student Form
+  const handleSaveStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formName.trim() || !formClass.trim() || isSavingStudent) return;
+
+    const finalNisn = normalizeStudentNisn(formNisn);
+    const duplicateLocal = students.find(
+      s => s.nisn.trim().toLowerCase() === finalNisn.toLowerCase() && s.id !== editingStudent?.id
+    );
+    if (duplicateLocal) {
+      setFormError(`NISN "${finalNisn}" sudah dipakai oleh ${duplicateLocal.name} (${duplicateLocal.className}). Kosongkan atau isi "-" agar dibuat NISN sementara otomatis.`);
+      return;
     }
 
-    setIsFormModalOpen(false);
+    setFormError('');
+    setIsSavingStudent(true);
+    try {
+      const result = editingStudent
+        ? await onUpdateStudent({
+            ...editingStudent,
+            nisn: finalNisn,
+            name: formName.trim().toUpperCase(),
+            gender: formGender,
+            className: formClass.trim().toUpperCase()
+          })
+        : await onAddStudent({
+            id: `std-${Date.now()}`,
+            nisn: finalNisn,
+            name: formName.trim().toUpperCase(),
+            gender: formGender,
+            className: formClass.trim().toUpperCase()
+          });
+
+      if (result && result.ok === false) {
+        setFormError(result.error || 'Gagal menyimpan siswa ke database Supabase.');
+        return;
+      }
+      setIsFormModalOpen(false);
+    } finally {
+      setIsSavingStudent(false);
+    }
   };
 
   // 1. UNDUH TEMPLATE EXCEL RESMI
@@ -276,9 +311,10 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
             const className = String(row['Kelas'] || row['Class'] || 'VII.1').trim();
 
             if (!name) return null;
+            const isPlaceholderNisn = !nisn || /^[-–—_.\s0]+$/.test(nisn);
             return {
               id: `std-imp-${Date.now()}-${idx}`,
-              nisn: nisn || `NISN-${Math.floor(1000000000 + Math.random() * 9000000000)}`,
+              nisn: isPlaceholderNisn ? `TMP-${Date.now().toString().slice(-6)}-${idx}` : nisn,
               name,
               gender: formatStudentGender(gender),
               className: className || 'VII.1'
@@ -687,10 +723,12 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                 </label>
                 <input
                   type="text"
-                  required
                   value={formNisn}
-                  onChange={e => setFormNisn(e.target.value)}
-                  placeholder="Contoh: 0124380120"
+                  onChange={e => {
+                    setFormNisn(e.target.value);
+                    if (formError) setFormError('');
+                  }}
+                  placeholder="Contoh: 0124380120 (kosongkan / '-' otomatis dibuat unik)"
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
                 />
               </div>
@@ -739,20 +777,28 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                 </div>
               </div>
 
+              {formError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium">
+                  {formError}
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
+                  disabled={isSavingStudent}
                   onClick={() => setIsFormModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs transition cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs transition cursor-pointer"
+                  disabled={isSavingStudent}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs transition cursor-pointer disabled:opacity-50"
                 >
                   <PlusCircle className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                  <span>Simpan Siswa</span>
+                  <span>{isSavingStudent ? 'Menyimpan...' : 'Simpan Siswa'}</span>
                 </button>
               </div>
             </form>

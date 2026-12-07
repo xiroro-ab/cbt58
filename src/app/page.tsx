@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { initialSubject } from '@/lib/mockData';
 import { initialStudents, resolveStudentSingleClass, formatStudentGender } from '@/lib/rosterStudents';
@@ -191,6 +191,7 @@ export default function Home() {
   const [studentExamQuestions, setStudentExamQuestions] = useState<Question[]>([]);
   const [results, setResults] = useState<ExamResult[]>([]);
   const [students, setStudents] = useState<Student[]>(initialStudents);
+  const studentsSyncedFromCloudRef = useRef(false);
   const [selectedStudentClass, setSelectedStudentClass] = useState<string>('');
   const [studentName, setStudentName] = useState('');
   const [inputToken, setInputToken] = useState('');
@@ -391,6 +392,15 @@ export default function Home() {
   useEffect(() => {
     async function loadData() {
       setIsLoading(true);
+      // Jalankan fetchStudents paralel di awal agar tidak antre di belakang fetchAllQuestions/Results
+      const studentsPromise = fetchStudents({ fallback: false })
+        .then(stdList => {
+          if (stdList.length > 0) {
+            studentsSyncedFromCloudRef.current = true;
+            setStudents(stdList);
+          }
+        })
+        .catch(() => {});
       try {
         // Baca sesi guru lebih dulu: katalog foto hanya diunduh di perangkat guru,
         // bukan di 300 perangkat siswa.
@@ -495,11 +505,8 @@ export default function Home() {
           setResults([]);
         }
 
-        // Ambil data roster siswa dari Supabase (fallback ke 301 siswa resmi DAPODIK)
-        const stdList = await fetchStudents();
-        if (stdList && stdList.length > 0) {
-          setStudents(stdList);
-        }
+        // Pastikan sinkronisasi roster siswa yang berjalan paralel sudah selesai
+        await studentsPromise;
 
         // Baca cache notifikasi & filter localStorage
         let readNotifIds: string[] = [];
@@ -658,6 +665,14 @@ export default function Home() {
           });
           return hasDiff ? cloudResults : prev;
         });
+        // Jika load awal sempat jatuh ke fallback 301 siswa, coba sinkronisasi ulang otomatis
+        if (!studentsSyncedFromCloudRef.current) {
+          const freshStudents = await fetchStudents({ fallback: false });
+          if (isMounted && freshStudents.length > 0) {
+            studentsSyncedFromCloudRef.current = true;
+            setStudents(freshStudents);
+          }
+        }
       } catch {}
     }, 60000);
 
@@ -864,22 +879,30 @@ export default function Home() {
   };
 
   // Student Roster CRUD Handlers
-  const handleAddStudent = async (newStudent: Student) => {
-    setStudents(prev => [newStudent, ...prev]);
-    try {
-      await insertStudent(newStudent);
-    } catch (err) {
-      console.warn('Supabase insert student fallback:', err);
+  const handleAddStudent = async (newStudent: Student): Promise<{ ok: boolean; error?: string }> => {
+    const res = await insertStudent(newStudent);
+    if (!res.ok) {
+      return res;
     }
+    setStudents(prev => [newStudent, ...prev]);
+    if (!studentsSyncedFromCloudRef.current) {
+      fetchStudents({ fallback: false }).then(stdList => {
+        if (stdList.length > 0) {
+          studentsSyncedFromCloudRef.current = true;
+          setStudents(stdList);
+        }
+      }).catch(() => {});
+    }
+    return { ok: true };
   };
 
-  const handleUpdateStudent = async (updated: Student) => {
-    setStudents(prev => prev.map(s => (s.id === updated.id ? updated : s)));
-    try {
-      await updateStudentInSupabase(updated);
-    } catch (err) {
-      console.warn('Supabase update student fallback:', err);
+  const handleUpdateStudent = async (updated: Student): Promise<{ ok: boolean; error?: string }> => {
+    const res = await updateStudentInSupabase(updated);
+    if (!res.ok) {
+      return res;
     }
+    setStudents(prev => prev.map(s => (s.id === updated.id ? updated : s)));
+    return { ok: true };
   };
 
   const handleDeleteStudent = async (studentId: string) => {
@@ -979,12 +1002,18 @@ export default function Home() {
         });
       }
 
-      // Selalu muat seluruh bank soal & database nilai secara asinkron untuk sesi guru / admin
+      // Selalu muat seluruh bank soal, database nilai, dan roster siswa terbaru dari Supabase saat login / ganti akun
       fetchAllQuestions().then(allQ => {
         if (allQ && allQ.length > 0) setQuestions(allQ);
       }).catch(() => {});
       fetchAllExamResults().then(allR => {
         if (Array.isArray(allR)) setResults(allR);
+      }).catch(() => {});
+      fetchStudents({ fallback: false }).then(stdList => {
+        if (stdList.length > 0) {
+          studentsSyncedFromCloudRef.current = true;
+          setStudents(stdList);
+        }
       }).catch(() => {});
     } catch (err) {
       console.warn('Gagal memuat mapel untuk guru/pengawas:', err);

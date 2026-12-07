@@ -101,8 +101,8 @@ interface TeacherDashboardProps {
   onDeleteQuestion: (questionId: string) => void;
   onUpdateResult?: (updatedResult: ExamResult, skipRemoteWrite?: boolean) => void | Promise<void>;
   onDeleteResult?: (resultId: string, subjectId?: string, studentName?: string, className?: string) => void;
-  onAddStudent?: (s: Student) => void;
-  onUpdateStudent?: (s: Student) => void;
+  onAddStudent?: (s: Student) => Promise<{ ok: boolean; error?: string }> | void;
+  onUpdateStudent?: (s: Student) => Promise<{ ok: boolean; error?: string }> | void;
   onDeleteStudent?: (studentId: string) => void;
   onBulkInsertStudents?: (studentsList: Student[]) => void;
   onBulkDeleteStudents?: (studentIds: string[]) => void;
